@@ -1058,7 +1058,7 @@ static napi_value UnbindDriverWithDeviceId(napi_env env, napi_callback_info info
     }
 
     if (data == nullptr) {
-        EDM_LOGW(MODULE_DEV_MGR, "unbindDriver: there is no binding relationship");  
+        EDM_LOGW(MODULE_DEV_MGR, "unbindDriver: there is no binding relationship");
     }
  
     return promise;
