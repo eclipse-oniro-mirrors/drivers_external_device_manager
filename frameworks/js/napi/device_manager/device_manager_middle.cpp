@@ -1058,9 +1058,7 @@ static napi_value UnbindDriverWithDeviceId(napi_env env, napi_callback_info info
     }
 
     if (data == nullptr) {
-        metrics.SetErrorCode(SERVICE_EXCEPTION);
-        ThrowErr(env, SERVICE_EXCEPTION, "Unbind callback does not exist");
-        return nullptr;
+        EDM_LOGW(MODULE_DEV_MGR, "unbindDriver: there is no binding relationship");  
     }
  
     return promise;

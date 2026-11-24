@@ -40,6 +40,7 @@ public:
 
 private:
     UsbErrCode Connect();
+    sptr<IDriverExtMgr> GetProxy();
     void DisConnect(const wptr<IRemoteObject> &remote);
 
     class DriverExtMgrDeathRecipient : public IRemoteObject::DeathRecipient {

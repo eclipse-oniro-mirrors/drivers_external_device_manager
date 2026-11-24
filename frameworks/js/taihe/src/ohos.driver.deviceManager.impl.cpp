@@ -183,6 +183,37 @@ static ani_object ConvertToBusinessError(ani_env *env, const ErrMsg &errMsg)
     return errorObject;
 }
 
+static void CleanupOldData(const sptr<AsyncData> &oldData)
+{
+    if (oldData == nullptr || oldData->bindDeferred == nullptr) {
+        return;
+    }
+    auto oldBindDeferred = oldData->bindDeferred;
+    oldData->bindDeferred = nullptr;
+    SendEventToMainThread([oldData, oldBindDeferred]() {
+        ani_env *envNow = nullptr;
+        ani_options aniArgs {0, nullptr};
+        int32_t ret = oldData->vm->AttachCurrentThread(&aniArgs, ANI_VERSION_1, &envNow);
+        if (ret != ANI_OK && oldData->vm->GetEnv(ANI_VERSION_1, &envNow) != ANI_OK) {
+            EDM_LOGE(MODULE_DEV_MGR, "CleanupOldData get env failed");
+            return;
+        }
+        if (ANI_OK != envNow->CreateLocalScope(ANI_SCOPE_SIZE)) {
+            if (ret == ANI_OK) {
+                oldData->vm->DetachCurrentThread();
+            }
+            return;
+        }
+        ErrMsg errMsg(UsbErrCode::EDM_NOK, "device is already bound");
+        ani_object err = ConvertToBusinessError(envNow, errMsg);
+        envNow->PromiseResolver_Reject(oldBindDeferred, reinterpret_cast<ani_error>(err));
+        envNow->DestroyLocalScope();
+        if (ret == ANI_OK) {
+            oldData->vm->DetachCurrentThread();
+        }
+    });
+}
+
 static ani_object ConvertToObjectDeviceId(ani_env *env, const uint64_t deviceId)
 {
     ani_object retObject = nullptr;
@@ -573,10 +604,17 @@ ani_object BindDriverWithDeviceIdSync([[maybe_unused]] ani_env *env, ani_long de
         return nullptr;
     }
 
+    sptr<AsyncData> oldData = nullptr;
     {
         std::lock_guard<std::mutex> mapLock(mapMutex);
+        auto it = g_callbackMap.find(data->deviceId);
+        if (it != g_callbackMap.end()) {
+            oldData = it->second;
+            g_callbackMap.erase(it);
+        }
         g_callbackMap[data->deviceId] = data;
     }
+    CleanupOldData(oldData);
 
     UsbErrCode retCode = g_edmClient.BindDriverWithDeviceId(deviceId, g_edmCallback);
     if (retCode != UsbErrCode::EDM_OK) {
