@@ -74,7 +74,7 @@ taihe_shared_library("device_manager_taihe_native") {
     "runtime_core:ani",
   ]
 
-  defines = []
+  defines = external_device_defines
 
   if (extdevmgr_feature_metrics_enable) {
     defines += [ "EDM_MANAGER_METRICS_ENABLE" ]

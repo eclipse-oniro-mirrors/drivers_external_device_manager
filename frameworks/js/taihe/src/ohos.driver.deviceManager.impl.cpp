@@ -24,6 +24,7 @@
 #include "taihe/runtime.hpp"
 #include "edm_errors.h"
 #include "ext_dev_api_metrics.h"
+#include "ddk_emulator_utils.h"
 
 using namespace taihe;
 using namespace ohos::driver::deviceManager;
@@ -44,6 +45,16 @@ static const std::map<int32_t, std::string> ERROR_MESSAGES = {
     {SERVICE_NOT_ALLOW_ACCESS,  "Driver does not allow application access."                                  },
     {SERVICE_NOT_BOUND,         "There is no binding relationship between the application and the driver."   }
 };
+
+static bool CheckEmulatorNotSupported()
+{
+    if (IsEmulatorNotSupported(MODULE_DEV_MGR)) {
+        set_business_error(DDK_EMULATOR_NOT_SUPPORT, "The capability is not supported on the emulator at this time.");
+        return true;
+    }
+    return false;
+}
+
 static std::mutex mapMutex;
 static std::map<uint64_t, OHOS::sptr<AsyncData>> g_callbackMap = {};
 static OHOS::ExternalDeviceManager::DriverExtMgrClient &g_edmClient =
@@ -353,6 +364,10 @@ static ohos::driver::deviceManager::DeviceUnion ConvertToDevice(std::shared_ptr<
 }
 array<ohos::driver::deviceManager::DeviceUnion> queryDevices(optional_view<int32_t> busType)
 {
+    if (CheckEmulatorNotSupported()) {
+        std::vector<ohos::driver::deviceManager::DeviceUnion> resultArray;
+        return array<ohos::driver::deviceManager::DeviceUnion>(resultArray);
+    }
     EDM_LOGI(MODULE_DEV_MGR, "queryDevices start");
     ExtDevApiMetrics metrics("queryDevices");
     bool isBusTypeSet = busType.has_value();
@@ -434,6 +449,10 @@ static ohos::driver::deviceManager::DeviceInfoUnion ConvertToDeviceInfo(std::sha
 
 array<ohos::driver::deviceManager::DeviceInfoUnion> queryDeviceInfo(optional_view<uint64_t> deviceId)
 {
+    if (CheckEmulatorNotSupported()) {
+        std::vector<ohos::driver::deviceManager::DeviceInfoUnion> resultArray;
+        return array<ohos::driver::deviceManager::DeviceInfoUnion>(resultArray);
+    }
     EDM_LOGD(MODULE_DEV_MGR, "queryDeviceInfo start");
     ExtDevApiMetrics metrics("queryDeviceInfo");
     std::vector<std::shared_ptr<DeviceInfoData>> deviceInfos;
@@ -514,6 +533,10 @@ static ohos::driver::deviceManager::DriverInfoUnion ConvertToDriverInfo(std::sha
 
 array<ohos::driver::deviceManager::DriverInfoUnion> queryDriverInfo(optional_view<string> driverUid)
 {
+    if (CheckEmulatorNotSupported()) {
+        std::vector<ohos::driver::deviceManager::DriverInfoUnion> resultArray;
+        return array<ohos::driver::deviceManager::DriverInfoUnion>(resultArray);
+    }
     EDM_LOGD(MODULE_DEV_MGR, "queryDriverInfo start");
     ExtDevApiMetrics metrics("queryDriverInfo");
     std::vector<std::shared_ptr<DriverInfoData>> driverInfos;
@@ -548,6 +571,9 @@ array<ohos::driver::deviceManager::DriverInfoUnion> queryDriverInfo(optional_vie
 
 ani_object BindDriverWithDeviceIdSync([[maybe_unused]] ani_env *env, ani_long deviceId, ani_object onDisconnect)
 {
+    if (CheckEmulatorNotSupported()) {
+        return nullptr;
+    }
     EDM_LOGI(MODULE_DEV_MGR, "Enter BindDriverWithDeviceIdSync:%{public}016" PRIX64, static_cast<uint64_t>(deviceId));
     ExtDevApiMetrics metrics("bindDriverWithDeviceId");
     ani_vm *vm = nullptr;
@@ -629,6 +655,9 @@ ani_object BindDriverWithDeviceIdSync([[maybe_unused]] ani_env *env, ani_long de
 
 int32_t UnbindDriverWithDeviceIdSync(uint64_t deviceId)
 {
+    if (CheckEmulatorNotSupported()) {
+        return DDK_EMULATOR_NOT_SUPPORT;
+    }
     EDM_LOGI(MODULE_DEV_MGR, "Enter unbindDevice:%{public}016" PRIX64, deviceId);
     ExtDevApiMetrics metrics("unbindDriverWithDeviceId");
     UsbErrCode retCode = g_edmClient.UnbindDriverWithDeviceId(deviceId);
