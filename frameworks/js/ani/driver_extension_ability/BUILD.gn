@@ -20,7 +20,7 @@ taihe_path = "../../taihe"
 
 generate_static_abc("driver_extension_ability_abc") {
   base_url = "./ets"
-  files = [ "./ets/@ohos.app.ability.DriverExtensionAbility.ets" ]
+  files = [ "./ets/@ohos.app.ability.DriverExtensionAbility.ats" ]
   dst_file = "$target_out_dir/driverExtensionAbility.abc"
   out_puts = [ "$target_out_dir/driverExtensionAbility.abc" ]
   is_boot_abc = "True"
