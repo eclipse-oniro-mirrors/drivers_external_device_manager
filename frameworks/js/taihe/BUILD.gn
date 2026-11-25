@@ -27,6 +27,7 @@ part_name = "external_device_manager"
 taihe_generated_file_path = "$taihe_file_path/out/$subsystem_name/$part_name"
 ohos_taihe("run_taihe") {
   taihe_generated_file_path = "$taihe_generated_file_path"
+  use_ats = true
   deps = [ ":copy_deviceManager" ]
   outputs = [
     "$taihe_generated_file_path/src/ohos.driver.deviceManager.abi.c",
@@ -84,7 +85,7 @@ taihe_shared_library("device_manager_taihe_native") {
 
 generate_static_abc("device_manager_abc") {
   base_url = "$taihe_generated_file_path"
-  files = [ "$taihe_generated_file_path/@ohos.driver.deviceManager.ets" ]
+  files = [ "$taihe_generated_file_path/@ohos.driver.deviceManager.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/device_manager_abc.abc"
   dependencies = [ ":run_taihe" ]
