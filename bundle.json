@@ -11,7 +11,7 @@
     "scripts": {},
     "component": {
         "name": "external_device_manager",
-        "subsystem": "drivers",
+        "subsystem": "hdf",
         "syscap": [
             "SystemCapability.Driver.HID.Extension",
             "SystemCapability.Driver.ExternalDevice",
