@@ -580,7 +580,7 @@ array<ohos::driver::deviceManager::DriverInfoUnion> queryDriverInfo(optional_vie
 ani_object BindDriverWithDeviceIdSync([[maybe_unused]] ani_env *env, ani_long deviceId, ani_object onDisconnect)
 {
     EDM_LOGI(MODULE_DEV_MGR, "Enter BindDriverWithDeviceIdSync:%{public}016" PRIX64, static_cast<uint64_t>(deviceId));
-    ExtDevApiMetrics metrics("bindDriverWithDeviceId");
+    ExtDevApiMetrics metrics("static.bindDriverWithDeviceId");
     ani_vm *vm = nullptr;
     if (ANI_OK != env->GetVM(&vm)) {
         EDM_LOGE(MODULE_DEV_MGR, "GetVM failed.");
@@ -668,7 +668,7 @@ ani_object BindDriverWithDeviceIdSync([[maybe_unused]] ani_env *env, ani_long de
 int32_t UnbindDriverWithDeviceIdSync(uint64_t deviceId)
 {
     EDM_LOGI(MODULE_DEV_MGR, "Enter unbindDevice:%{public}016" PRIX64, deviceId);
-    ExtDevApiMetrics metrics("unbindDriverWithDeviceId");
+    ExtDevApiMetrics metrics("static.unbindDriverWithDeviceId");
     UsbErrCode retCode = g_edmClient.UnbindDriverWithDeviceId(deviceId);
     if (retCode != UsbErrCode::EDM_OK) {
         if (retCode == UsbErrCode::EDM_ERR_NO_PERM) {
