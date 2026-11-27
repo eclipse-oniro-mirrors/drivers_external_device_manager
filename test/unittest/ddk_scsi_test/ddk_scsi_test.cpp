@@ -53,6 +53,7 @@ constexpr int TEST_TIMES = 1;
 constexpr uint32_t CONCURRENT_THREADS = 8;
 constexpr uint8_t CDB_LENGTH  = 1;
 constexpr size_t BUFFER_SIZE = 1024;
+constexpr uint8_t SEVEN_BYTE_INDEX = 7;
 
 class MockScsiPeripheralDdk : public IScsiPeripheralDdk {
 public:
@@ -1738,5 +1739,77 @@ HWTEST_F(ScsiPeripheralTest, SendRequestByCdbTransferredLengthTest001, TestSize.
     int ret = OH_ScsiPeripheral_SendRequestByCdb(dev, &request, &response);
     DeleteScsiPeripheralDevice(&dev);
     ASSERT_EQ(ret, SCSIPERIPHERAL_DDK_INVALID_PARAMETER);
+}
+
+/**
+ * @tc.name: ParseBasicSenseInfoLenZeroTest001
+ * @tc.desc: Verify OH_ScsiPeripheral_ParseBasicSenseInfo returns INVALID_PARAMETER when senseDataLen is 0.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScsiPeripheralTest, ParseBasicSenseInfoLenZeroTest001, TestSize.Level1)
+{
+    uint8_t senseData[SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE] = {0};
+    ScsiPeripheral_BasicSenseInfo senseInfo = {0};
+    int ret = OH_ScsiPeripheral_ParseBasicSenseInfo(senseData, 0, &senseInfo);
+    ASSERT_EQ(ret, SCSIPERIPHERAL_DDK_INVALID_PARAMETER);
+}
+
+/**
+ * @tc.name: ParseBasicSenseInfoDescriptorLenShortTest001
+ * @tc.desc: Verify descriptor format sense shorter than the minimum length is rejected.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScsiPeripheralTest, ParseBasicSenseInfoDescriptorLenShortTest001, TestSize.Level1)
+{
+    uint8_t senseData[SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE - 1] = {0};
+    senseData[0] = 0x72;
+    ScsiPeripheral_BasicSenseInfo senseInfo = {0};
+    int ret = OH_ScsiPeripheral_ParseBasicSenseInfo(senseData, sizeof(senseData), &senseInfo);
+    ASSERT_EQ(ret, SCSIPERIPHERAL_DDK_INVALID_PARAMETER);
+}
+
+/**
+ * @tc.name: ParseBasicSenseInfoTruncatedDescriptorTest001
+ * @tc.desc: Verify a trailing descriptor type byte without its length byte is skipped instead of being read
+ *           out of bounds.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScsiPeripheralTest, ParseBasicSenseInfoTruncatedDescriptorTest001, TestSize.Level1)
+{
+    const uint8_t senseDataLen = SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE + 1;
+    uint8_t senseData[senseDataLen] = {0};
+    senseData[0] = 0x72;
+    senseData[SEVEN_BYTE_INDEX] = 1;
+    senseData[SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE] = 0x00;
+    ScsiPeripheral_BasicSenseInfo senseInfo = {0};
+    int ret = OH_ScsiPeripheral_ParseBasicSenseInfo(senseData, senseDataLen, &senseInfo);
+    ASSERT_EQ(ret, SCSIPERIPHERAL_DDK_SUCCESS);
+    EXPECT_EQ(senseInfo.responseCode, 0x72);
+    EXPECT_FALSE(senseInfo.valid);
+}
+
+/**
+ * @tc.name: ParseBasicSenseInfoDescriptorTest001
+ * @tc.desc: Verify descriptor format sense with a valid information descriptor is parsed correctly.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScsiPeripheralTest, ParseBasicSenseInfoDescriptorTest001, TestSize.Level1)
+{
+    const uint8_t senseDataLen = SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE + 12;
+    uint8_t senseData[senseDataLen] = {0};
+    senseData[0] = 0x72;
+    senseData[SEVEN_BYTE_INDEX] = 12;
+    senseData[SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE] = 0x00;
+    senseData[SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE + 1] = 0x0A;
+    senseData[SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE + 2] = 0x80;
+    for (uint8_t i = 0; i < 8; ++i) {
+        senseData[SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE + 4 + i] = i + 1;
+    }
+    ScsiPeripheral_BasicSenseInfo senseInfo = {0};
+    int ret = OH_ScsiPeripheral_ParseBasicSenseInfo(senseData, senseDataLen, &senseInfo);
+    ASSERT_EQ(ret, SCSIPERIPHERAL_DDK_SUCCESS);
+    EXPECT_EQ(senseInfo.responseCode, 0x72);
+    EXPECT_TRUE(senseInfo.valid);
+    EXPECT_EQ(senseInfo.information, 0x0102030405060708ULL);
 }
 } // namespace
