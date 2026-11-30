@@ -100,6 +100,12 @@ UsbErrCode DriverExtMgrClient::Connect(void)
 #endif
 }
 
+sptr<IDriverExtMgr> DriverExtMgrClient::GetProxy()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return proxy_;
+}
+
 void DriverExtMgrClient::DisConnect(const wptr<IRemoteObject> &remote)
 {
 #ifndef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
@@ -139,8 +145,12 @@ UsbErrCode DriverExtMgrClient::QueryDevice(uint32_t busType, std::vector<std::sh
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->QueryDevice(ret, busType, devices);
+    int32_t proxyRet = proxy->QueryDevice(ret, busType, devices);
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -156,8 +166,12 @@ UsbErrCode DriverExtMgrClient::BindDevice(uint64_t deviceId, const sptr<IDriverE
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->BindDevice(ret, deviceId, connectCallback);
+    int32_t proxyRet = proxy->BindDevice(ret, deviceId, connectCallback);
     if (proxyRet != ERR_OK) {
         EDM_LOGI(MODULE_FRAMEWORK, "proxyRet = %{public}d", proxyRet);
         return ProxyRetTranslate(proxyRet);
@@ -174,8 +188,12 @@ UsbErrCode DriverExtMgrClient::UnBindDevice(uint64_t deviceId)
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->UnBindDevice(ret, deviceId);
+    int32_t proxyRet = proxy->UnBindDevice(ret, deviceId);
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -192,8 +210,12 @@ UsbErrCode DriverExtMgrClient::BindDriverWithDeviceId(uint64_t deviceId,
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->BindDriverWithDeviceId(ret, deviceId, connectCallback);
+    int32_t proxyRet = proxy->BindDriverWithDeviceId(ret, deviceId, connectCallback);
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -209,8 +231,12 @@ UsbErrCode DriverExtMgrClient::UnbindDriverWithDeviceId(uint64_t deviceId)
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->UnBindDriverWithDeviceId(ret, deviceId);
+    int32_t proxyRet = proxy->UnBindDriverWithDeviceId(ret, deviceId);
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -226,8 +252,12 @@ UsbErrCode DriverExtMgrClient::QueryDeviceInfo(std::vector<std::shared_ptr<Devic
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->QueryDeviceInfo(ret, deviceInfos, false, 0);
+    int32_t proxyRet = proxy->QueryDeviceInfo(ret, deviceInfos, false, 0);
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -244,8 +274,12 @@ UsbErrCode DriverExtMgrClient::QueryDeviceInfo(const uint64_t deviceId,
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->QueryDeviceInfo(ret, deviceInfos, true, deviceId);
+    int32_t proxyRet = proxy->QueryDeviceInfo(ret, deviceInfos, true, deviceId);
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -261,8 +295,12 @@ UsbErrCode DriverExtMgrClient::QueryDriverInfo(std::vector<std::shared_ptr<Drive
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->QueryDriverInfo(ret, driverInfos, false, "");
+    int32_t proxyRet = proxy->QueryDriverInfo(ret, driverInfos, false, "");
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -279,8 +317,12 @@ UsbErrCode DriverExtMgrClient::QueryDriverInfo(const std::string &driverUid,
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->QueryDriverInfo(ret, driverInfos, true, driverUid);
+    int32_t proxyRet = proxy->QueryDriverInfo(ret, driverInfos, true, driverUid);
     if (proxyRet != ERR_OK) {
         return ProxyRetTranslate(proxyRet);
     }
@@ -296,9 +338,13 @@ UsbErrCode DriverExtMgrClient::NotifyUsbPeripheralFault(const std::string &domai
     if (Connect() != UsbErrCode::EDM_OK) {
         return UsbErrCode::EDM_ERR_CONNECTION_FAILED;
     }
+    sptr<IDriverExtMgr> proxy = GetProxy();
+    if (proxy == nullptr) {
+        return UsbErrCode::EDM_ERR_GET_SERVICE_FAILED;
+    }
 
     int32_t ret = EDM_OK;
-    int32_t proxyRet = proxy_->NotifyUsbPeripheralFault(domain, faultName);
+    int32_t proxyRet = proxy->NotifyUsbPeripheralFault(domain, faultName);
     if (proxyRet != ERR_OK) {
         EDM_LOGE(MODULE_FRAMEWORK, "Usb peripheral fault notify failed.");
         return ProxyRetTranslate(proxyRet);

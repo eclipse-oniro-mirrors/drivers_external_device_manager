@@ -198,6 +198,7 @@ ErrCode DeviceManagerCallback::OnConnect(uint64_t deviceId, const sptr<IRemoteOb
             std::lock_guard<std::mutex> lock(data->dataMutex);
             bindCallbackRef = data->bindCallback;
             bindDeferredLocal = data->bindDeferred;
+            data->bindDeferred = nullptr;
         }
 
         if (bindCallbackRef != nullptr) {
@@ -261,6 +262,7 @@ ErrCode DeviceManagerCallback::OnDisconnect(uint64_t deviceId, const ErrMsg &err
             unbindCallbackRef = data->unbindCallback;
             unbindDeferredLocal = data->unbindDeferred;
             unBindErrMsgLocal = data->unBindErrMsg;
+            data->unbindDeferred = nullptr;
         }
 
         if (onDisconnectRef != nullptr &&
@@ -888,9 +890,7 @@ static napi_value UnbindDevice(napi_env env, napi_callback_info info)
     }
 
     if (data == nullptr) {
-        metrics.SetErrorCode(SERVICE_EXCEPTION);
-        ThrowErr(env, SERVICE_EXCEPTION, "Unbind callback does not exist");
-        return nullptr;
+        EDM_LOGW(MODULE_DEV_MGR, "unbindDriver: there is no binding relationship");
     }
 
     return promise;
@@ -1062,7 +1062,7 @@ static napi_value UnbindDriverWithDeviceId(napi_env env, napi_callback_info info
         ThrowErr(env, SERVICE_EXCEPTION, "Unbind callback does not exist");
         return nullptr;
     }
- 
+
     return promise;
 }
 
