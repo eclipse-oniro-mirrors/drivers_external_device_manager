@@ -86,6 +86,7 @@ ohos_unittest("ExtDevMgrMockHdiTest") {
     "ipc:ipc_single",
     "jsoncpp:jsoncpp",
     "samgr:samgr_proxy",
+    "selinux_adapter:librestorecon",
   ]
   if (extdevmgr_usb_pass_through) {
     external_deps += [ "drivers_interface_usb:libusb_proxy_2.0" ]
