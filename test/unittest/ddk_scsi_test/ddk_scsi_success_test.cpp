@@ -229,6 +229,7 @@ HWTEST_F(ScsiSuccessTest, Read10Success001, TestSize.Level1)
             return 0;
         }));
     ASSERT_EQ(OH_ScsiPeripheral_Read10(dev, &request, &response), SCSIPERIPHERAL_DDK_SUCCESS);
+    EXPECT_EQ(response.transferredLength, TEST_TRANSFERRED_LENGTH);
 
     CloseDevice(mockDdk, &dev);
 }
@@ -256,6 +257,7 @@ HWTEST_F(ScsiSuccessTest, Write10Success001, TestSize.Level1)
             return 0;
         }));
     ASSERT_EQ(OH_ScsiPeripheral_Write10(dev, &request, &response), SCSIPERIPHERAL_DDK_SUCCESS);
+    EXPECT_EQ(response.transferredLength, TEST_TRANSFERRED_LENGTH);
 
     CloseDevice(mockDdk, &dev);
 }
