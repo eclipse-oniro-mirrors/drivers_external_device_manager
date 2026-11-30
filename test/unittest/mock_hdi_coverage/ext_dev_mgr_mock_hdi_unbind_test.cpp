@@ -98,9 +98,6 @@ public:
     }
 };
 
-// ============================================================================
-// ============================================================================
-
 HWTEST_F(DeviceManagerCallbackMockTest, OnBundlesUpdatedRemoveEntry001, TestSize.Level1)
 {
     ExtDeviceManager &extMgr = ExtDeviceManager::GetInstance();
@@ -159,9 +156,6 @@ HWTEST_F(DeviceManagerCallbackMockTest, OnBundlesReseted001, TestSize.Level1)
 
     EXPECT_TRUE(extMgr.bundleMatchMap_.empty());
 }
-
-// ============================================================================
-// ============================================================================
 
 HWTEST_F(DeviceManagerCallbackMockTest, DisConnectDeviceNoDevice001, TestSize.Level1)
 {
@@ -226,11 +220,6 @@ HWTEST_F(DeviceManagerCallbackMockTest, DisConnectDeviceLastCallerWithLaunchOnBi
 
     UnregisterTestDevice(deviceId);
 }
-
-// ============================================================================
-// 3. GetTotalDeviceNum relative assertions (requires private=public;
-//    this is the SA self-unload criterion, exercised via public mock pipeline)
-// ============================================================================
 
 /**
  * @brief GetTotalDeviceNum syncs with device add/remove through the public
