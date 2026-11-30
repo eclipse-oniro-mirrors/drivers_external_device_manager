@@ -224,7 +224,11 @@ HWTEST_F(DeviceManagerCallbackMockTest, DisConnectDeviceLastCallerWithLaunchOnBi
 /**
  * @brief GetTotalDeviceNum syncs with device add/remove through the public
  *        DevChangeCallback pipeline (relative: before/before+N, robust to
- *        any residue from previous cases in this process)
+ *        any residue from previous cases in this process).
+ *        This is the sole coverage point for the SA self-unload criterion
+ *        (ExtDeviceManager::UnLoadSelf depends solely on GetTotalDeviceNum).
+ *        The hotplug target does not assert this counter because it is a
+ *        private member and that target intentionally omits private=public.
  */
 HWTEST_F(DeviceManagerCallbackMockTest, GetTotalDeviceNumSyncsOnDeviceChange, TestSize.Level1)
 {
