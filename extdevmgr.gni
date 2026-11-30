@@ -33,6 +33,17 @@ if (defined(global_parts_info) && defined(global_parts_info.hiviewdfx_api_metric
   extdevmgr_feature_metrics_enable = true
 }
 
+# drivers_interface_pcie 部件位于 drivers_interface 聚合仓 pcie/ 子目录，未发布部件级
+# 二进制包，bundle.json 已移除其依赖声明；TDD 独立构建会按产品特性聚合传入
+# external_device_manager_enable_pcie=true（如 rk3568 config.json），但其构建图中
+# 无该部件，GN 解析 external_deps 会报 "OHOS component : (drivers_interface_pcie)
+# not found"。部件不在构建图中时强制关闭该特性（与默认关闭行为一致）；全量源码
+# 构建部件在图中，特性不受影响。待该部件二进制包发布后可移除此兜底并恢复声明。
+if (external_device_manager_enable_pcie &&
+    !(defined(global_parts_info) && defined(global_parts_info.drivers_interface_pcie))) {
+  external_device_manager_enable_pcie = false
+}
+
 external_device_defines = []
 if (external_device_manager_enable_service) {
   external_device_defines += [ "ENABLE_EXTERNAL_DEVICE_DDK_SERVICE" ]
