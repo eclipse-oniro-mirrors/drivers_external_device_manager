@@ -17,7 +17,10 @@ module_output_path = "external_device_manager/extension_device_manager"
 
 ohos_unittest("ddk_usb_serial_test") {
   module_out_path = "${module_output_path}"
-  sources = [ "ddk_usb_serial_test.cpp" ]
+  sources = [
+    "ddk_usb_serial_success_test.cpp",
+    "ddk_usb_serial_test.cpp",
+  ]
   include_dirs = [
     "${ext_mgr_path}/interfaces/ddk/usb_serial/",
     "${utils_path}/include/",

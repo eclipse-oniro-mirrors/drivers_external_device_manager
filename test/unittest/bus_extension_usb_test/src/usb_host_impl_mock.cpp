@@ -38,7 +38,12 @@ std::vector<uint8_t> g_descBufErr {
     0x00, 0x00, 0x00, 0x07, 0x05, 0x01, 0x02, 0x00, 0x04, 0x00, 0x06, 0x30, 0x00, 0x00, 0x00, 0x00
 };
 
-UsbHostImplMock::UsbHostImplMock() { }
+UsbHostImplMock::UsbHostImplMock()
+{
+    // production OnDeviceConnect closes the device after descriptor parsing;
+    // default to HDF_SUCCESS to avoid uninteresting-call warnings
+    ON_CALL(*this, CloseDevice(testing::_)).WillByDefault(testing::Return(HDF_SUCCESS));
+}
 
 UsbHostImplMock::~UsbHostImplMock() { }
 

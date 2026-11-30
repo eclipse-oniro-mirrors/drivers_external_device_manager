@@ -42,9 +42,9 @@ public:
         busExt = make_shared<UsbBusExtension>();
         usbBusExt = static_cast<UsbBusExtension*>(busExt.get());
 #ifdef EXTDEVMGR_USB_PASS_THROUGH
-        mockUsb = sptr<UsbHostImplMock>(new UsbHostImplMock());
+        mockUsb = sptr<UsbHostImplMock>(new testing::NiceMock<UsbHostImplMock>());
 #else
-        mockUsb = sptr<UsbImplMock>(new UsbImplMock());
+        mockUsb = sptr<UsbImplMock>(new testing::NiceMock<UsbImplMock>());
 #endif // EXTDEVMGR_USB_PASS_THROUGH
         mockUsbDdk = sptr<UsbDdkServiceMock>(new UsbDdkServiceMock());
         usbBusExt->SetUsbInferface(mockUsb);
@@ -94,31 +94,31 @@ HWTEST_F(UsbSubscriberTest, UsbDevCallbackTest, TestSize.Level1)
     usbBusExt->SetDevChangeCallback(testCb);
 
     USBDeviceInfo info = {ACT_DEVUP, BUS_NUM_OK, DEV_ADDR_OK};
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)0);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(0));
 
     auto ret = mockUsb->SubscriberDeviceEvent(info);
     EXPECT_EQ(ret, 0);
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)1);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(1));
 
     // invalid devNum
     info.busNum = BUS_NUM_OK;
     info.devNum = 9999;
     ret = mockUsb->SubscriberDeviceEvent(info);
     EXPECT_NE(ret, 0);
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)1);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(1));
 
     // valid param
     info.busNum = BUS_NUM_OK;
     info.devNum = DEV_ADDR_OK_2;
     ret = mockUsb->SubscriberDeviceEvent(info);
     EXPECT_EQ(ret, 0);
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)2);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(2));
 
     info.busNum = BUS_NUM_OK_2;
     info.devNum = DEV_ADDR_OK_2;
     ret = mockUsb->SubscriberDeviceEvent(info);
     EXPECT_EQ(ret, 0);
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)3);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(3));
 
     info.status=ACT_DEVDOWN;
 
@@ -126,19 +126,19 @@ HWTEST_F(UsbSubscriberTest, UsbDevCallbackTest, TestSize.Level1)
     info.devNum = DEV_ADDR_OK_2;
     ret = mockUsb->SubscriberDeviceEvent(info);
     EXPECT_EQ(ret, 0);
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)2);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(2));
 
     info.busNum = BUS_NUM_OK;
     info.devNum = DEV_ADDR_OK_2;
     ret = mockUsb->SubscriberDeviceEvent(info);
     EXPECT_EQ(ret, 0);
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)1);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(1));
 
     info.busNum = BUS_NUM_OK;
     info.devNum = DEV_ADDR_OK;
     ret = mockUsb->SubscriberDeviceEvent(info);
     EXPECT_EQ(ret, 0);
-    EXPECT_EQ(testCb->devInfoMap.size(), (size_t)0);
+    EXPECT_EQ(testCb->devInfoMap.size(), static_cast<size_t>(0));
 }
 HWTEST_F(UsbSubscriberTest, UsbDevCallbackErrorTest, TestSize.Level1)
 {
