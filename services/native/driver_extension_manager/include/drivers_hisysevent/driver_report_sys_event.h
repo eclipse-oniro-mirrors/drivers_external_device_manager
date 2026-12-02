@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -21,6 +21,7 @@
 #include <mutex>
 #include <memory>
 #include <map>
+#include <functional>
 
 namespace OHOS {
 namespace ExternalDeviceManager {
@@ -63,6 +64,19 @@ typedef struct ExtDevEvent {
           userId(0), operatType(operatType), interfaceName(std::move(interfaceName)), errCode(0) {}
 } ExtDevEvent;
 
+typedef struct SafeModeBlockInfo {
+    std::string bundleName;    // 驱动包名
+    std::string abilityName;   // 驱动扩展能力名
+    uint64_t deviceId;         // 设备Id
+    int32_t operatType;        // 拦截动作类型
+    std::string reason;        // 拦截原因
+
+    SafeModeBlockInfo(std::string bundleName = "", std::string abilityName = "", const uint64_t deviceId = 0,
+        const int32_t operatType = 0, std::string reason = "")
+        : bundleName(std::move(bundleName)), abilityName(std::move(abilityName)), deviceId(deviceId),
+          operatType(operatType), reason(std::move(reason)) {}
+} SafeModeBlockInfo;
+
 class ExtDevReportSysEvent {
 public:
     enum class EventErrCode {
@@ -90,6 +104,17 @@ public:
     static void ReportExternalDeviceEvent(const std::shared_ptr<ExtDevEvent> &extDevEvent);
 
     static void ReportExternalDeviceEvent(const std::shared_ptr<ExtDevEvent> &extDevEvent, const EventErrCode errCode);
+
+    /**
+     * @brief Report the safe mode block event. The writer is injectable for tests and
+     *        defaults to HiSysEventWrite. A failed report never changes the interception result.
+     */
+    static int32_t ReportSafeModeBlockEvent(const SafeModeBlockInfo &info);
+
+    /**
+     * @brief Test only hook to replace the event writer. An empty function restores HiSysEventWrite.
+     */
+    static void SetSafeModeWriterForTest(const std::function<int32_t(const SafeModeBlockInfo &)> &writer);
 
     static void ParseToExtDevEvent(const std::shared_ptr<DeviceInfo> &deviceInfo,
         const std::shared_ptr<ExtDevEvent> &eventObj);

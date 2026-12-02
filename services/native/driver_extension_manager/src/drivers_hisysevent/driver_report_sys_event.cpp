@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -99,6 +99,40 @@ void ExtDevReportSysEvent::ReportExternalDeviceEvent(const std::shared_ptr<ExtDe
         extDevEvent->message = it->second;
     }
     ReportExternalDeviceEvent(extDevEvent);
+}
+
+namespace {
+std::mutex g_safeModeWriterMutex;
+std::function<int32_t(const SafeModeBlockInfo &)> g_safeModeWriter;
+
+int32_t WriteSafeModeBlockEvent(const SafeModeBlockInfo &info)
+{
+    return HiSysEventWrite(HiSysEvent::Domain::EXTERNAL_DEVICE, "EXTERNAL_DEVICE_SAFE_MODE_EVENT",
+        HiSysEvent::EventType::STATISTIC, "BUNDLE_NAME", info.bundleName, "ABILITY_NAME", info.abilityName,
+        "DEVICE_ID", info.deviceId, "OPERAT_TYPE", info.operatType, "REASON", info.reason);
+}
+} // namespace
+
+int32_t ExtDevReportSysEvent::ReportSafeModeBlockEvent(const SafeModeBlockInfo &info)
+{
+    std::function<int32_t(const SafeModeBlockInfo &)> writer;
+    {
+        std::lock_guard<std::mutex> lock(g_safeModeWriterMutex);
+        writer = g_safeModeWriter;
+    }
+    int32_t ret = (writer != nullptr) ? writer(info) : WriteSafeModeBlockEvent(info);
+    if (ret != EDM_OK) {
+        EDM_LOGE(MODULE_DEV_MGR, "report safe mode block event failed, ret:%{public}d, bundle:%{public}s",
+            ret, info.bundleName.c_str());
+    }
+    return ret;
+}
+
+void ExtDevReportSysEvent::SetSafeModeWriterForTest(
+    const std::function<int32_t(const SafeModeBlockInfo &)> &writer)
+{
+    std::lock_guard<std::mutex> lock(g_safeModeWriterMutex);
+    g_safeModeWriter = writer;
 }
 
 void ExtDevReportSysEvent::ParseToExtDevEvent(const std::shared_ptr<DeviceInfo> &deviceInfo,

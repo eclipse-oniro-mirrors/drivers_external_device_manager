@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2023-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -18,6 +18,8 @@
 #include "ability_connect_callback_stub.h"
 #include "edm_errors.h"
 #include "driver_extension_controller.h"
+#include "driver_report_sys_event.h"
+#include "safe_mode_checker.h"
 namespace OHOS {
 namespace ExternalDeviceManager {
 using namespace std;
@@ -71,6 +73,13 @@ int32_t DriverExtensionController::StartDriverExtension(
 {
     EDM_LOGI(MODULE_EA_MGR, "Begin to start DriverExtension, bundle:%{public}s, ability:%{public}s", \
         bundleName.c_str(), abilityName.c_str());
+    if (SafeModeChecker::IsSafeMode()) {
+        EDM_LOGW(MODULE_EA_MGR, "safe mode blocks DriverExtension start, bundle:%{public}s, ability:%{public}s",
+            bundleName.c_str(), abilityName.c_str());
+        ExtDevReportSysEvent::ReportSafeModeBlockEvent(SafeModeBlockInfo(bundleName, abilityName, 0,
+            static_cast<int32_t>(DRIVER_DEVICE_MATCH), "safe_mode"));
+        return static_cast<int32_t>(UsbErrCode::EDM_ERR_SERVICE_NOT_BOUND);
+    }
     auto abmc = AAFwk::AbilityManagerClient::GetInstance();
     if (abmc == nullptr) {
         EDM_LOGE(MODULE_EA_MGR, "Get AMC Instance failed");
@@ -126,6 +135,13 @@ int32_t DriverExtensionController::ConnectDriverExtension(
     if (callback->info_ != nullptr) {
         EDM_LOGE(MODULE_EA_MGR, "callback->info_ is not empty, please use an new callback");
         return EDM_ERR_INVALID_OBJECT;
+    }
+    if (SafeModeChecker::IsSafeMode()) {
+        EDM_LOGW(MODULE_EA_MGR, "safe mode blocks DriverExtension connect, bundle:%{public}s, ability:%{public}s",
+            bundleName.c_str(), abilityName.c_str());
+        ExtDevReportSysEvent::ReportSafeModeBlockEvent(SafeModeBlockInfo(bundleName, abilityName, deviceId,
+            static_cast<int32_t>(DRIVER_BIND), "safe_mode"));
+        return static_cast<int32_t>(UsbErrCode::EDM_ERR_SERVICE_NOT_BOUND);
     }
 
     callback->info_ = make_shared<DrvExtConnectionInfo>();

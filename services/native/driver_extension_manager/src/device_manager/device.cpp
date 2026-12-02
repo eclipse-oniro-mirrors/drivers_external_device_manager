@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2023-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -20,6 +20,7 @@
 #include "device.h"
 #include "etx_device_mgr.h"
 #include "driver_report_sys_event.h"
+#include "safe_mode_checker.h"
 
 namespace OHOS {
 namespace ExternalDeviceManager {
@@ -66,6 +67,13 @@ int32_t Device::Connect()
     std::string bundleInfo = GetBundleInfo();
     std::string bundleName = Device::GetBundleName(bundleInfo);
     std::string abilityName = Device::GetAbilityName(bundleInfo);
+    if (SafeModeChecker::IsSafeMode()) {
+        EDM_LOGW(MODULE_DEV_MGR, "safe mode blocks driver extension connect, deviceId:%{public}u, bundle:%{public}s,"
+            " ability:%{public}s", busDevId, bundleName.c_str(), abilityName.c_str());
+        ExtDevReportSysEvent::ReportSafeModeBlockEvent(SafeModeBlockInfo(bundleName, abilityName, busDevId,
+            static_cast<int32_t>(DRIVER_DEVICE_MATCH), "safe_mode"));
+        return static_cast<int32_t>(UsbErrCode::EDM_ERR_SERVICE_NOT_BOUND);
+    }
     AddDrvExtConnNotify();
     int32_t ret = DriverExtensionController::GetInstance().ConnectDriverExtension(
         bundleName, abilityName, connectNofitier_, busDevId);
