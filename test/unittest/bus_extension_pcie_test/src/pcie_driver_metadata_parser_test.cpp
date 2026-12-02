@@ -121,6 +121,18 @@ PcieDriverMetadataParser::FileReader ReaderFor(const std::string &content)
     };
 }
 
+// Builds the .modinfo content with explicit '\0' separators so embedded null
+// bytes are preserved (string literals would be truncated at the first '\0').
+std::string BuildModinfo(const std::vector<std::string> &entries)
+{
+    std::string modinfo;
+    for (const auto &entry : entries) {
+        modinfo.append(entry);
+        modinfo.push_back('\0');
+    }
+    return modinfo;
+}
+
 } // namespace
 
 class PcieDriverMetadataParserTest : public testing::Test {
@@ -166,7 +178,7 @@ HWTEST_F(PcieDriverMetadataParserTest, ParseUnsupportedFormatTest, TestSize.Leve
 
 HWTEST_F(PcieDriverMetadataParserTest, ParseNoKabiOrVermagicTest, TestSize.Level1)
 {
-    std::string elf = BuildTestKernelModule("alias=pci:v000010ECd00008168*\0");
+    std::string elf = BuildTestKernelModule(BuildModinfo({"alias=pci:v000010ECd00008168*"}));
     PcieDriverMetadataParser parser(ReaderFor(elf));
     PcieDriverRecord driver;
     driver.isValid = true;
@@ -179,7 +191,8 @@ HWTEST_F(PcieDriverMetadataParserTest, ParseNoKabiOrVermagicTest, TestSize.Level
 
 HWTEST_F(PcieDriverMetadataParserTest, ParseSuccessTest, TestSize.Level1)
 {
-    std::string elf = BuildTestKernelModule("alias=pci:v000010ECd00008168*\0vermagic=6.6.127-oh\0");
+    std::string elf = BuildTestKernelModule(
+        BuildModinfo({"alias=pci:v000010ECd00008168*", "vermagic=6.6.127-oh"}));
     PcieDriverMetadataParser parser(ReaderFor(elf));
     PcieDriverRecord driver;
     driver.isValid = true;

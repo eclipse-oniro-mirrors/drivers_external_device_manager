@@ -46,7 +46,7 @@ class PcieTempDir {
 public:
     PcieTempDir()
     {
-        char tmpl[] = "/tmp/edm_modprobe_XXXXXX";
+        char tmpl[] = "/data/local/tmp/edm_modprobe_XXXXXX";
         char *dir = mkdtemp(tmpl);
         if (dir != nullptr) {
             path_ = dir;
