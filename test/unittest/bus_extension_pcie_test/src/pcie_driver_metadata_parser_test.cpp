@@ -27,6 +27,23 @@ using namespace testing::ext;
 
 namespace {
 
+// ELF format constants used when synthesizing a minimal test kernel module.
+constexpr int BITS_PER_BYTE = 8;
+constexpr int BYTES_PER_UINT32 = 4;
+constexpr int BYTES_PER_UINT64 = 8;
+constexpr uint8_t ELF_MAGIC_FIRST_BYTE = 0x7f;
+constexpr uint8_t ELF_CLASS_64 = 2;
+constexpr uint8_t ELF_DATA_LITTLE_ENDIAN = 1;
+constexpr uint8_t ELF_VERSION_CURRENT = 1;
+constexpr int ELF_IDENT_PADDING_BYTES = 9;
+constexpr uint16_t ELF_TYPE_RELOCATABLE = 1;
+constexpr uint32_t SECTION_TYPE_NULL = 0;
+constexpr uint32_t SECTION_TYPE_PROGBITS = 1;
+constexpr uint32_t SECTION_TYPE_STRTAB = 3;
+constexpr uint32_t SECTION_ALIGN_ONE = 1;
+constexpr uint32_t MODINFO_NAME_OFFSET = 1;
+constexpr uint32_t SHSTRTAB_NAME_OFFSET = 10;
+
 void AppendU8(std::string &buffer, uint8_t value)
 {
     buffer.push_back(static_cast<char>(value));
@@ -35,20 +52,20 @@ void AppendU8(std::string &buffer, uint8_t value)
 void AppendU16(std::string &buffer, uint16_t value)
 {
     buffer.push_back(static_cast<char>(value & 0xff));
-    buffer.push_back(static_cast<char>((value >> 8) & 0xff));
+    buffer.push_back(static_cast<char>((value >> BITS_PER_BYTE) & 0xff));
 }
 
 void AppendU32(std::string &buffer, uint32_t value)
 {
-    for (int i = 0; i < 4; ++i) {
-        buffer.push_back(static_cast<char>((value >> (8 * i)) & 0xff));
+    for (int i = 0; i < BYTES_PER_UINT32; ++i) {
+        buffer.push_back(static_cast<char>((value >> (BITS_PER_BYTE * i)) & 0xff));
     }
 }
 
 void AppendU64(std::string &buffer, uint64_t value)
 {
-    for (int i = 0; i < 8; ++i) {
-        buffer.push_back(static_cast<char>((value >> (8 * i)) & 0xff));
+    for (int i = 0; i < BYTES_PER_UINT64; ++i) {
+        buffer.push_back(static_cast<char>((value >> (BITS_PER_BYTE * i)) & 0xff));
     }
 }
 
@@ -62,7 +79,7 @@ void AppendSectionHeader(std::string &buffer, uint32_t name, uint32_t type, uint
     AppendU64(buffer, size);      // sh_size
     AppendU32(buffer, 0);         // sh_link
     AppendU32(buffer, 0);         // sh_info
-    AppendU64(buffer, 1);         // sh_addralign
+    AppendU64(buffer, SECTION_ALIGN_ONE); // sh_addralign
     AppendU64(buffer, 0);         // sh_entsize
 }
 
@@ -80,33 +97,34 @@ std::string BuildTestKernelModule(const std::string &modinfo)
     std::string elf;
     elf.reserve(sectionNameTableOffset + sectionNameTable.size());
 
-    AppendU8(elf, 0x7f);
+    AppendU8(elf, ELF_MAGIC_FIRST_BYTE);
     AppendU8(elf, 'E');
     AppendU8(elf, 'L');
     AppendU8(elf, 'F');
-    AppendU8(elf, 2);                      // ELFCLASS64
-    AppendU8(elf, 1);                      // little endian
-    AppendU8(elf, 1);                      // EI_VERSION
-    for (int i = 0; i < 9; ++i) {          // EI_OSABI + EI_ABIVERSION + EI_PAD
+    AppendU8(elf, ELF_CLASS_64);                    // EI_CLASS
+    AppendU8(elf, ELF_DATA_LITTLE_ENDIAN);          // EI_DATA
+    AppendU8(elf, ELF_VERSION_CURRENT);             // EI_VERSION
+    for (int i = 0; i < ELF_IDENT_PADDING_BYTES; ++i) {
         AppendU8(elf, 0);
     }
-    AppendU16(elf, 1);                     // e_type
-    AppendU16(elf, 0);                     // e_machine
-    AppendU32(elf, 1);                     // e_version
-    AppendU64(elf, 0);                     // e_entry
-    AppendU64(elf, 0);                     // e_phoff
-    AppendU64(elf, ELF_HEADER_SIZE);       // e_shoff
-    AppendU32(elf, 0);                     // e_flags
-    AppendU16(elf, ELF_HEADER_SIZE);       // e_ehsize
-    AppendU16(elf, 0);                     // e_phentsize
-    AppendU16(elf, 0);                     // e_phnum
-    AppendU16(elf, SECTION_HEADER_SIZE);   // e_shentsize
-    AppendU16(elf, SECTION_COUNT);         // e_shnum
-    AppendU16(elf, SHSTRTAB_INDEX);        // e_shstrndx
+    AppendU16(elf, ELF_TYPE_RELOCATABLE);           // e_type
+    AppendU16(elf, 0);                              // e_machine
+    AppendU32(elf, ELF_VERSION_CURRENT);            // e_version
+    AppendU64(elf, 0);                              // e_entry
+    AppendU64(elf, 0);                              // e_phoff
+    AppendU64(elf, ELF_HEADER_SIZE);                // e_shoff
+    AppendU32(elf, 0);                              // e_flags
+    AppendU16(elf, ELF_HEADER_SIZE);                // e_ehsize
+    AppendU16(elf, 0);                              // e_phentsize
+    AppendU16(elf, 0);                              // e_phnum
+    AppendU16(elf, SECTION_HEADER_SIZE);            // e_shentsize
+    AppendU16(elf, SECTION_COUNT);                  // e_shnum
+    AppendU16(elf, SHSTRTAB_INDEX);                 // e_shstrndx
 
-    AppendSectionHeader(elf, 0, 0, 0, 0);                       // null section
-    AppendSectionHeader(elf, 1, 1, modinfoOffset, modinfo.size());          // .modinfo
-    AppendSectionHeader(elf, 10, 3, sectionNameTableOffset, sectionNameTable.size()); // .shstrtab
+    AppendSectionHeader(elf, 0, SECTION_TYPE_NULL, 0, 0);
+    AppendSectionHeader(elf, MODINFO_NAME_OFFSET, SECTION_TYPE_PROGBITS, modinfoOffset, modinfo.size());
+    AppendSectionHeader(elf, SHSTRTAB_NAME_OFFSET, SECTION_TYPE_STRTAB,
+        sectionNameTableOffset, sectionNameTable.size());
 
     elf.append(modinfo);
     elf.append(sectionNameTable);

@@ -26,6 +26,8 @@ using namespace std;
 using namespace testing::ext;
 
 namespace {
+constexpr int32_t TEST_ALIAS_SCORE = 2;
+
 PcieDriverPolicyDecision MakeDecision(bool passed, const std::string &boardId, const std::string &moduleName)
 {
     PcieDriverPolicyDecision decision;
@@ -34,7 +36,7 @@ PcieDriverPolicyDecision MakeDecision(bool passed, const std::string &boardId, c
     decision.moduleName = moduleName;
     decision.driverPath = "/sandbox/driver.ko";
     decision.aliasMatched = "pci:v000010ECd00008168*";
-    decision.aliasScore = 2;
+    decision.aliasScore = TEST_ALIAS_SCORE;
     decision.blockReason = PcieDriverFailureReason::ALIAS_NOT_MATCHED;
     return decision;
 }

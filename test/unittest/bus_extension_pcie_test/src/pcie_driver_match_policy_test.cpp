@@ -29,6 +29,7 @@ const char TEST_MODALIAS[] = "pci:v000010ECd00008168sv00000001sd00000001bc02sc00
 const char TEST_ALIAS[] = "pci:v000010ECd00008168*";
 const char TEST_KABI[] = "HongMengKernel-1.1.160";
 const char TEST_RELEASE[] = "6.6.127-oh";
+constexpr int64_t TEST_DRIVER_MTIME = 100;
 } // namespace
 
 class PcieDriverMatchPolicyTest : public testing::Test {
@@ -340,7 +341,7 @@ PcieDriverPolicyInput MakePolicyInput(bool dslAllowed, const std::string &alias,
     PcieDriverCandidate candidate;
     candidate.driver.isValid = true;
     candidate.driver.driverPath = "/no/such/driver.ko";
-    candidate.driver.mtime = 100;
+    candidate.driver.mtime = TEST_DRIVER_MTIME;
     candidate.metadata.isParseable = true;
     candidate.metadata.aliases = {alias};
     candidate.metadata.kabi = kabi;
