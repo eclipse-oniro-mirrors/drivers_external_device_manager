@@ -304,7 +304,8 @@ HWTEST_F(PcieDriverMatchPolicyTest, EvaluateSkipsInvalidModaliasTest, TestSize.L
     PcieDeviceInfo board;
     board.isModaliasValid = false;
     input.boardRecords = {board};
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     EXPECT_TRUE(decisions.empty());
 }
 
@@ -317,7 +318,8 @@ HWTEST_F(PcieDriverMatchPolicyTest, EvaluateAlreadyBoundTest, TestSize.Level1)
     board.boundDriver = "ixgbe";
     input.boardRecords = {board};
 
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     ASSERT_EQ(decisions.size(), 1u);
     EXPECT_TRUE(decisions[0].boardHasBoundDriver);
     EXPECT_EQ(decisions[0].blockReason, PcieDriverFailureReason::ALREADY_BOUND);
@@ -363,7 +365,8 @@ PcieDriverPolicyInput MakePolicyInput(bool dslAllowed, const std::string &alias,
 HWTEST_F(PcieDriverMatchPolicyTest, EvaluateDslDeniedTest, TestSize.Level1)
 {
     auto input = MakePolicyInput(false, TEST_ALIAS, TEST_KABI, TEST_RELEASE, {}, {}, "driver");
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     ASSERT_EQ(decisions.size(), 1u);
     EXPECT_EQ(decisions[0].blockReason, PcieDriverFailureReason::DSL_DENIED);
 }
@@ -371,7 +374,8 @@ HWTEST_F(PcieDriverMatchPolicyTest, EvaluateDslDeniedTest, TestSize.Level1)
 HWTEST_F(PcieDriverMatchPolicyTest, EvaluateAliasNotMatchedTest, TestSize.Level1)
 {
     auto input = MakePolicyInput(true, "pci:v0000FFFFd*", TEST_KABI, TEST_RELEASE, {}, {}, "driver");
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     ASSERT_EQ(decisions.size(), 1u);
     EXPECT_EQ(decisions[0].blockReason, PcieDriverFailureReason::ALIAS_NOT_MATCHED);
 }
@@ -379,7 +383,8 @@ HWTEST_F(PcieDriverMatchPolicyTest, EvaluateAliasNotMatchedTest, TestSize.Level1
 HWTEST_F(PcieDriverMatchPolicyTest, EvaluateKabiMismatchTest, TestSize.Level1)
 {
     auto input = MakePolicyInput(true, TEST_ALIAS, "", "", {}, {}, "driver");
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     ASSERT_EQ(decisions.size(), 1u);
     EXPECT_EQ(decisions[0].blockReason, PcieDriverFailureReason::KABI_MISMATCH);
 }
@@ -387,7 +392,8 @@ HWTEST_F(PcieDriverMatchPolicyTest, EvaluateKabiMismatchTest, TestSize.Level1)
 HWTEST_F(PcieDriverMatchPolicyTest, EvaluateDependencyFailedTest, TestSize.Level1)
 {
     auto input = MakePolicyInput(true, TEST_ALIAS, TEST_KABI, TEST_RELEASE, {"missing"}, {}, "driver");
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     ASSERT_EQ(decisions.size(), 1u);
     EXPECT_EQ(decisions[0].blockReason, PcieDriverFailureReason::DEPENDENCY_FAILED);
 }
@@ -395,7 +401,8 @@ HWTEST_F(PcieDriverMatchPolicyTest, EvaluateDependencyFailedTest, TestSize.Level
 HWTEST_F(PcieDriverMatchPolicyTest, EvaluateDuplicateLoadedTest, TestSize.Level1)
 {
     auto input = MakePolicyInput(true, TEST_ALIAS, TEST_KABI, TEST_RELEASE, {}, {"driver"}, "driver");
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     ASSERT_EQ(decisions.size(), 1u);
     EXPECT_TRUE(decisions[0].skipAlreadyLoaded);
     EXPECT_EQ(decisions[0].blockReason, PcieDriverFailureReason::DUPLICATE_LOADED);
@@ -404,7 +411,8 @@ HWTEST_F(PcieDriverMatchPolicyTest, EvaluateDuplicateLoadedTest, TestSize.Level1
 HWTEST_F(PcieDriverMatchPolicyTest, EvaluatePathEscapeTest, TestSize.Level1)
 {
     auto input = MakePolicyInput(true, TEST_ALIAS, TEST_KABI, TEST_RELEASE, {}, {}, "driver");
-    auto decisions = PcieDriverMatchPolicy::Evaluate(input);
+    PcieDriverMatchPolicy policy;
+    auto decisions = policy.Evaluate(input);
     ASSERT_EQ(decisions.size(), 1u);
     EXPECT_EQ(decisions[0].blockReason, PcieDriverFailureReason::PATH_ESCAPE);
 }
