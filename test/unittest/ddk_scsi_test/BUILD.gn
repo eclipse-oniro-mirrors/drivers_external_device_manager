@@ -17,7 +17,10 @@ module_output_path = "external_device_manager/extension_device_manager"
 
 ohos_unittest("ddk_scsi_test") {
   module_out_path = "${module_output_path}"
-  sources = [ "ddk_scsi_test.cpp" ]
+  sources = [
+    "ddk_scsi_success_test.cpp",
+    "ddk_scsi_test.cpp",
+  ]
   include_dirs = [
     "${ext_mgr_path}/interfaces/ddk/scsi/",
     "${utils_path}/include/",
