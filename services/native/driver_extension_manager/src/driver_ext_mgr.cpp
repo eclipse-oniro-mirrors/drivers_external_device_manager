@@ -43,6 +43,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -245,28 +246,54 @@ void DumpPcieGateDetails(int fd, const PcieDriverMatchResult &matchResult)
             PcieGateStatusToString(aliasPassed, kernelVersionPassed));
         dprintf(fd, "    gate4: deps=%d  -> %s\n", decision.dependencyMet,
             PcieGateStatusToString(kernelVersionPassed, dependenciesPassed));
-        dprintf(fd, "    gate5: -> %s\n",
-            dependenciesPassed && decision.skipAlreadyLoaded ?
-                "BLOCK (DUPLICATE_LOADED)" :
-                PcieGateStatusToString(dependenciesPassed, !decision.skipAlreadyLoaded));
+        const bool gate5Blocked = decision.blockReason == PcieDriverFailureReason::DUPLICATE_LOADED;
+        const char *gate5Status = PcieGateStatusToString(dependenciesPassed, !decision.skipAlreadyLoaded);
+        if (dependenciesPassed && decision.skipAlreadyLoaded) {
+            // Already loaded: a hard block normally, a non-blocking skip in inspection mode.
+            gate5Status = gate5Blocked ? "BLOCK (DUPLICATE_LOADED)" : "PASS (ALREADY_LOADED)";
+        }
+        dprintf(fd, "    gate5: -> %s\n", gate5Status);
+        const bool gate6Evaluated = dependenciesPassed && !gate5Blocked;
         dprintf(fd, "    gate6: sandbox path -> %s\n",
-            PcieGateStatusToString(dependenciesPassed && !decision.skipAlreadyLoaded,
-                decision.blockReason != PcieDriverFailureReason::PATH_ESCAPE));
+            PcieGateStatusToString(gate6Evaluated, decision.blockReason != PcieDriverFailureReason::PATH_ESCAPE));
         if (decision.boardHasBoundDriver) {
-            dprintf(fd, "    gate0: boardHasBoundDriver=%d  reason=%s\n", decision.boardHasBoundDriver,
-                PcieDriverFailureReasonToString(decision.blockReason));
+            // gate0 blocks only when the bound driver differs from this candidate; a candidate that
+            // matches the bound driver passes gate0 (inspection mode) and continues to later gates.
+            const bool gate0Blocked = decision.blockReason == PcieDriverFailureReason::ALREADY_BOUND;
+            dprintf(fd, "    gate0: boardHasBoundDriver=%d  -> %s\n", decision.boardHasBoundDriver,
+                gate0Blocked ? "BLOCK (ALREADY_BOUND)" : "PASS");
         }
         dprintf(fd, "    result: %s  blockReason=%s\n", decision.checkPassed ? "ELIGIBLE" : "BLOCKED",
             PcieDriverFailureReasonToString(decision.blockReason));
     }
 }
 
-void DumpPcieModuleStates(int fd, const PcieDriverMatchResult &matchResult)
+std::set<std::string> ReadLoadedKernelModules()
+{
+    std::set<std::string> loadedModules;
+    std::ifstream moduleFile("/proc/modules");
+    if (!moduleFile.is_open()) {
+        return loadedModules;
+    }
+    std::string moduleLine;
+    while (std::getline(moduleFile, moduleLine)) {
+        std::istringstream moduleStream(moduleLine);
+        std::string moduleName;
+        if (moduleStream >> moduleName) {
+            loadedModules.insert(NormalizePcieModuleName(moduleName));
+        }
+    }
+    return loadedModules;
+}
+
+void DumpPcieModuleStates(int fd, const PcieDriverMatchResult &matchResult,
+    const std::vector<PcieDeviceInfo> &devices)
 {
     dprintf(fd, "\n========== Current Module State (%zu drivers) ==========\n", matchResult.driverRecords.size());
     if (!matchResult.loadedModulesReadable) {
         dprintf(fd, "  Loaded module list unavailable; loading state is UNKNOWN.\n");
     }
+    std::set<std::string> reportedModules;
     for (const auto &driver : matchResult.driverRecords) {
         const PcieDriverModuleState *moduleState = nullptr;
         for (const auto &state : matchResult.moduleStates) {
@@ -281,6 +308,21 @@ void DumpPcieModuleStates(int fd, const PcieDriverMatchResult &matchResult)
         }
         dprintf(fd, "  driver=%s  module=%s  loaded=%s\n", PcieDriverFileName(driver.driverPath).c_str(),
             moduleState != nullptr ? moduleState->moduleName.c_str() : "(unavailable)", loadedState);
+        if (moduleState != nullptr) {
+            reportedModules.insert(NormalizePcieModuleName(moduleState->moduleName));
+        }
+    }
+    // Modules bound to a board may still be loaded after their sandbox KO file is removed. Report the
+    // live kernel binding state so the dump reflects what is actually running, not just sandbox files.
+    std::set<std::string> loadedModules = ReadLoadedKernelModules();
+    for (const auto &board : devices) {
+        if (board.boundDriver.empty() ||
+            reportedModules.count(NormalizePcieModuleName(board.boundDriver)) != 0) {
+            continue;
+        }
+        const bool loaded = loadedModules.count(NormalizePcieModuleName(board.boundDriver)) != 0;
+        dprintf(fd, "  board=%s  boundDriver=%s  loaded=%s\n", board.boardId.c_str(),
+            board.boundDriver.c_str(), loaded ? "YES" : "NO");
     }
     dprintf(fd, "  Current state only; historical load results are not retained.\n");
 }
@@ -603,7 +645,9 @@ int DriverExtMgr::Dump(int fd, const std::vector<std::u16string> &args)
     } else {
         dprintf(fd, "\n========== Board Records: Host query failed ==========\n");
     }
-    auto matchResult = pcieDriverManager_->MatchBoardDrivers(devices);
+    // Dump is a read-only inspection: evaluate gates as if boards were unbound so an already-loaded
+    // driver still reports its per-gate results. This never triggers a load.
+    auto matchResult = pcieDriverManager_->MatchBoardDrivers(devices, true);
     DumpPcieDriverRecords(fd, matchResult);
     if (!boardsReadable) {
         dprintf(fd, "\nMatch Results and Gate Details unavailable: Host query failed.\n");
@@ -617,7 +661,7 @@ int DriverExtMgr::Dump(int fd, const std::vector<std::u16string> &args)
         dprintf(fd, "  Driver evaluation failed: %s.\n", matchResult.statusMessage.c_str());
     }
     DumpPcieEvaluationIssues(fd, matchResult);
-    DumpPcieModuleStates(fd, matchResult);
+    DumpPcieModuleStates(fd, matchResult, devices);
 #endif
     return 0;
 }

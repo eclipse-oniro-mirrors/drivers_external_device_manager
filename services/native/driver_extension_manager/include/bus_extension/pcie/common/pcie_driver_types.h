@@ -44,6 +44,8 @@ inline std::string NormalizePcieModuleName(std::string moduleName)
  *   6-12 policy gates (gate 0b–6 plus ranking)
  *   13-14 module resolution
  *   15-16 preemption (not a hard failure)
+ * These values are reported to HiSysEvent (PCIE_MATCH_EVENT.ERR_CODE). They are frozen for
+ * external analysis: never renumber or reuse an existing value; append new reasons at the end.
  */
 enum class PcieDriverFailureReason : int32_t {
     NONE = 0,
@@ -297,6 +299,9 @@ struct PcieDriverPolicyInput {
     std::vector<std::string>       loadedModules;       /* kernel modules already available: loaded or built-in */
     std::vector<std::string>       dependencySnapshot;  /* sandbox + kernel modules */
     std::string                    sandboxRoot;
+    /* inspection (dump-only) mode: gates are evaluated as if the board were unbound, so an
+     * already-bound/loaded driver still reports its per-gate results. Never used for real loads. */
+    bool                          inspectionMode = false;
 };
 
 struct PcieDriverMetadataResult {
@@ -324,9 +329,10 @@ class IPcieDriverManager {
 public:
     virtual ~IPcieDriverManager() = default;
     virtual PcieDriverMatchResult MatchBoardDrivers(
-        const std::vector<PcieDeviceInfo>& devices)
+        const std::vector<PcieDeviceInfo>& devices, bool inspectionMode = false)
     {
         (void)devices;
+        (void)inspectionMode;
         return {};
     }
 };
