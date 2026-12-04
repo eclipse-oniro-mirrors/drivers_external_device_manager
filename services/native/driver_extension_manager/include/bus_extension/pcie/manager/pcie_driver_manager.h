@@ -53,7 +53,7 @@ public:
     PcieDriverManager &operator=(const PcieDriverManager &) = delete;
 
     PcieDriverMatchResult   MatchBoardDrivers(
-        const std::vector<PcieDeviceInfo>& devices) override;
+        const std::vector<PcieDeviceInfo>& devices, bool inspectionMode = false) override;
 
 private:
     struct DriverLoadRequestContext {
@@ -68,7 +68,8 @@ private:
     PcieDriverManagerStatus RunEvaluation(
         const std::vector<PcieDeviceInfo>& devices,
         const std::vector<PcieDriverRecord>&    driverRecords,
-        std::vector<PcieDriverLoadItem>* loadRequests = nullptr);
+        std::vector<PcieDriverLoadItem>* loadRequests = nullptr,
+        bool inspectionMode = false);
 
     static bool ScanSandbox(const std::string& sandboxRoot, PcieDriverSandboxSnapshot& snapshot);
     KernelSecurityContext BuildSecurityContext();

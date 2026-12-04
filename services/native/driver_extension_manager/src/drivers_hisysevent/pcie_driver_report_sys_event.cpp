@@ -39,8 +39,8 @@ bool ReportDecisionLoadResults(const PcieDriverPolicyDecision &decision,
         if (loadResult.driverIdentity.boardId != decision.boardId) {
             continue;
         }
-        PcieDriverReportSysEvent::ReportDecision(
-            decision, loadResult.driverIdentity.moduleName, loadResult.statusMessage);
+        PcieDriverReportSysEvent::ReportDecision(decision, loadResult.driverIdentity.moduleName,
+            loadResult.statusMessage, loadResult.statusCode, "REPORT_LOAD_RESULT");
         loadResultReported = true;
         reportedResults[resultIndex] = true;
     }
@@ -49,18 +49,21 @@ bool ReportDecisionLoadResults(const PcieDriverPolicyDecision &decision,
 }
 
 void PcieDriverReportSysEvent::ReportDecision(const PcieDriverPolicyDecision& decision,
-    const std::string& moduleName, const std::string& statusMessage)
+    const std::string& moduleName, const std::string& statusMessage, int32_t errCode,
+    const std::string& reportType)
 {
     int32_t reportStatus = HiSysEventWrite(
         HiSysEvent::Domain::EXTERNAL_DEVICE, EVENT_NAME,
         HiSysEvent::EventType::STATISTIC,
+        "EVENTNAME", reportType,
         "BOARD_ID", decision.boardId,
         "ALIAS_MATCHED", decision.aliasMatched,
         "ALIAS_SCORE", decision.aliasScore,
         "BOARD_HAS_BOUND_DRIVER", decision.boardHasBoundDriver ? 1 : 0,
         "BLOCK_REASON", PcieDriverFailureReasonToString(decision.blockReason),
         "MODULE_NAME", moduleName,
-        "STATUS_MSG", statusMessage);
+        "STATUS_MSG", statusMessage,
+        "ERR_CODE", errCode);
     if (reportStatus != 0) {
         EDM_LOGW(MODULE_SERVICE, "PCIE_MATCH_EVENT ReportDecision failed ret=%{public}d", reportStatus);
     }
@@ -71,10 +74,13 @@ void PcieDriverReportSysEvent::ReportReconcileRound(const std::vector<PcieDriver
 {
     std::vector<bool> reportedResults(loadResults.size(), false);
     for (const auto& decision : decisions) {
-        if (ReportDecisionLoadResults(decision, loadResults, reportedResults)) {
+        if (decision.checkPassed) {
+            ReportDecision(decision, decision.moduleName, "matched", 0, "REPORT_DECISION");
+            ReportDecisionLoadResults(decision, loadResults, reportedResults);
             continue;
         }
-        ReportDecision(decision, decision.moduleName, decision.checkPassed ? "" : "blocked_by_policy");
+        ReportDecision(decision, decision.moduleName, "blocked_by_policy",
+            static_cast<int32_t>(decision.blockReason));
     }
     for (size_t resultIndex = 0; resultIndex < loadResults.size(); ++resultIndex) {
         const auto &loadResult = loadResults[resultIndex];
@@ -87,7 +93,8 @@ void PcieDriverReportSysEvent::ReportReconcileRound(const std::vector<PcieDriver
         failureDecision.blockReason = PcieDriverFailureReason::LOAD_FAILED;
         std::string statusMessage = loadResult.statusMessage + " [status=" +
             std::to_string(loadResult.statusCode) + "]";
-        ReportDecision(failureDecision, loadResult.driverIdentity.moduleName, statusMessage);
+        ReportDecision(failureDecision, loadResult.driverIdentity.moduleName, statusMessage,
+            loadResult.statusCode, "REPORT_LOAD_RESULT");
     }
 }
 

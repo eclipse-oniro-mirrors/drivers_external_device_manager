@@ -420,7 +420,8 @@ void PcieDriverManager::BuildLoadRequests(std::vector<PcieDriverPolicyDecision> 
 
 /* ── RunEvaluation ──────────────────────────────────────────────────── */
 PcieDriverManagerStatus PcieDriverManager::RunEvaluation(const std::vector<PcieDeviceInfo> &devices,
-    const std::vector<PcieDriverRecord> &driverRecords, std::vector<PcieDriverLoadItem> *loadRequests)
+    const std::vector<PcieDriverRecord> &driverRecords, std::vector<PcieDriverLoadItem> *loadRequests,
+    bool inspectionMode)
 {
     PcieDriverManagerStatus evaluationStatus;
     evaluationStatus.evaluationSucceeded = true;
@@ -456,10 +457,16 @@ PcieDriverManagerStatus PcieDriverManager::RunEvaluation(const std::vector<PcieD
     policyInput.sandboxRoot = config_.sandboxRoot;
     policyInput.loadedModules = availableModuleNames;
     policyInput.dependencySnapshot = dependencySnapshot;
+    policyInput.inspectionMode = inspectionMode;
 
     std::vector<PcieDriverPolicyDecision> decisions = driverManagerDependencies_.policyEvaluator(policyInput);
     const DriverLoadRequestContext loadRequestContext {
         metadataList, moduleIndex, availableModuleNames, securityContext};
+    // inspection mode is dump-only: never build load requests, even if a decision passes.
+    if (inspectionMode) {
+        evaluationStatus.decisions = std::move(decisions);
+        return evaluationStatus;
+    }
     if (!evaluationStatus.loadedModulesReadable) {
         evaluationStatus.evaluationSucceeded = false;
         evaluationStatus.statusMessage = "loaded_modules_unavailable";
@@ -473,7 +480,8 @@ PcieDriverManagerStatus PcieDriverManager::RunEvaluation(const std::vector<PcieD
 
 /* ── Public methods ──────────────────────────────────────────────────── */
 
-PcieDriverMatchResult PcieDriverManager::MatchBoardDrivers(const std::vector<PcieDeviceInfo> &devices)
+PcieDriverMatchResult PcieDriverManager::MatchBoardDrivers(
+    const std::vector<PcieDeviceInfo> &devices, bool inspectionMode)
 {
     std::lock_guard<std::mutex> evaluationGuard(evaluationMutex_);
     PcieDriverMatchResult matchResult;
@@ -492,7 +500,8 @@ PcieDriverMatchResult PcieDriverManager::MatchBoardDrivers(const std::vector<Pci
     }
 
     matchResult.driverRecords = std::move(sandboxInventory.driverRecords);
-    evaluationStatus = RunEvaluation(devices, matchResult.driverRecords, &matchResult.loadRequests);
+    evaluationStatus =
+        RunEvaluation(devices, matchResult.driverRecords, &matchResult.loadRequests, inspectionMode);
 
     matchResult.matchingSucceeded = evaluationStatus.evaluationSucceeded;
     matchResult.statusMessage = evaluationStatus.statusMessage;

@@ -388,13 +388,19 @@ bool PcieDriverMatchPolicy::EvaluateDependencyAndLoadGates(const PcieDeviceInfo 
     decision.dependencyMet = true;
 
     if (IsDuplicate(driverMetadata, policyInput.loadedModules)) {
-        EDM_LOGI(MODULE_SERVICE,
-            " gate5: board=%{public}s "
-            "result=BLOCK reason=DUPLICATE_LOADED",
-            board.boardId.c_str());
+        // In inspection mode the driver that is already bound to this board is the one under test:
+        // mark it as an already-loaded skip but keep evaluating later gates so their results stay visible.
+        const bool inspectionOfBoundDriver = policyInput.inspectionMode && !board.boundDriver.empty() &&
+            NormalizePcieModuleName(board.boundDriver) == NormalizePcieModuleName(driverMetadata.moduleName);
         decision.skipAlreadyLoaded = true;
-        decision.blockReason = PcieDriverFailureReason::DUPLICATE_LOADED;
-        return false;
+        if (!inspectionOfBoundDriver) {
+            EDM_LOGI(MODULE_SERVICE,
+                " gate5: board=%{public}s "
+                "result=BLOCK reason=DUPLICATE_LOADED",
+                board.boardId.c_str());
+            decision.blockReason = PcieDriverFailureReason::DUPLICATE_LOADED;
+            return false;
+        }
     }
 
     if (!PathWithinSandbox(driverFileInfo.driverPath, policyInput.sandboxRoot)) {
@@ -409,7 +415,12 @@ bool PcieDriverMatchPolicy::EvaluateDependencyAndLoadGates(const PcieDeviceInfo 
 void PcieDriverMatchPolicy::EvaluateBoard(const PcieDeviceInfo &board, const PcieDriverPolicyInput &policyInput,
     std::vector<PcieDriverPolicyDecision> &decisions)
 {
-    if (!board.boundDriver.empty()) {
+    const bool boardHasBoundDriver = !board.boundDriver.empty();
+    // Inspection (dump-only) mode: the driver already bound to this board is the subject under test,
+    // so gate0 lets it through to report its per-gate results instead of short-circuiting the board.
+    const bool inspectionOfBoundDriver =
+        policyInput.inspectionMode && boardHasBoundDriver && !policyInput.driverCandidates.empty();
+    if (boardHasBoundDriver && !inspectionOfBoundDriver) {
         EDM_LOGI(MODULE_SERVICE,
             "  gate0: board=%{public}s boundDriver=%{public}s "
             "result=BLOCK reason=ALREADY_BOUND",
@@ -433,6 +444,19 @@ void PcieDriverMatchPolicy::EvaluateBoard(const PcieDeviceInfo &board, const Pci
         decision.driverPath = driverFileInfo.driverPath;
         decision.moduleName = driverMetadata.moduleName;
         decision.driverMtime = static_cast<int64_t>(driverFileInfo.mtime);
+        decision.boardHasBoundDriver = boardHasBoundDriver;
+        // Gate 0 (pre-candidate): a board bound to a different kernel driver must not be preempted.
+        // In inspection mode the candidate matching the bound driver passes; other candidates still block.
+        if (inspectionOfBoundDriver &&
+            NormalizePcieModuleName(board.boundDriver) != NormalizePcieModuleName(driverMetadata.moduleName)) {
+            EDM_LOGI(MODULE_SERVICE,
+                "    gate0: board=%{public}s boundDriver=%{public}s module=%{public}s "
+                "result=BLOCK reason=ALREADY_BOUND",
+                board.boardId.c_str(), board.boundDriver.c_str(), driverMetadata.moduleName.c_str());
+            decision.blockReason = PcieDriverFailureReason::ALREADY_BOUND;
+            decisions.push_back(decision);
+            continue;
+        }
         if (EvaluateMatchAndSecurityGates(board, driverFileInfo, driverMetadata, policyInput, decision) &&
             EvaluateDependencyAndLoadGates(board, driverFileInfo, driverMetadata, policyInput, decision)) {
             decision.checkPassed = true;
