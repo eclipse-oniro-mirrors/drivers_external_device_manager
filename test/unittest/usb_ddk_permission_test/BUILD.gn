@@ -46,3 +46,77 @@ ohos_unittest("usb_ddk_permission_test") {
   ]
   configs = [ "${utils_path}:utils_config" ]
 }
+
+ohos_unittest("scsi_ddk_permission_test") {
+  module_out_path = "${module_output_path}"
+  sources = [
+    "scsi_ddk_permission_test.cpp",
+    "${ext_mgr_path}/frameworks/ddk/scsi/scsi_ddk_api.cpp",
+  ]
+  defines = [ "ENABLE_EXTERNAL_DEVICE_DDK_SERVICE" ]
+  include_dirs = [
+    "${ext_mgr_path}/interfaces/ddk/base/",
+    "${ext_mgr_path}/interfaces/ddk/scsi/",
+    "${ext_mgr_path}/utils/include/",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "drivers_interface_usb:libscsi_ddk_proxy_1.0",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_capi",
+    "ipc:ipc_core",
+    "samgr:samgr_proxy",
+    "bounds_checking_function:libsec_shared",
+  ]
+  configs = [ "${utils_path}:utils_config" ]
+}
+
+ohos_unittest("serial_ddk_permission_test") {
+  module_out_path = "${module_output_path}"
+  sources = [
+    "serial_ddk_permission_test.cpp",
+    "${ext_mgr_path}/frameworks/ddk/usb_serial/usb_serial_ddk_api.cpp",
+  ]
+  defines = [ "ENABLE_EXTERNAL_DEVICE_DDK_SERVICE" ]
+  include_dirs = [
+    "${ext_mgr_path}/interfaces/ddk/usb_serial/",
+    "${utils_path}/include/",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "drivers_interface_usb:libusb_serial_ddk_proxy_1.0",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_capi",
+    "ipc:ipc_core",
+    "samgr:samgr_proxy",
+    "bounds_checking_function:libsec_shared",
+  ]
+  configs = [ "${utils_path}:utils_config" ]
+}
+
+ohos_unittest("hid_ddk_permission_test") {
+  module_out_path = "${module_output_path}"
+  sources = [
+    "hid_ddk_permission_test.cpp",
+    "${ext_mgr_path}/frameworks/ddk/hid/input_emit_event.cpp",
+  ]
+  defines = [ "ENABLE_EXTERNAL_DEVICE_DDK_SERVICE" ]
+  include_dirs = [
+    "${ext_mgr_path}/interfaces/ddk/hid/",
+    "${utils_path}/include/",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "drivers_interface_input:libhid_ddk_proxy_1.0",
+    "drivers_interface_input:libhid_ddk_proxy_1.1",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_capi",
+    "ipc:ipc_core",
+    "samgr:samgr_proxy",
+    "bounds_checking_function:libsec_shared",
+  ]
+  configs = [ "${utils_path}:utils_config" ]
+}

@@ -74,11 +74,14 @@ public:
 } // namespace
 
 static OHOS::sptr<MockUsbDdk> g_mockDdk = nullptr;
+static bool g_useRealProxy = true;
 
 namespace OHOS::HDI::Usb::Ddk::V1_1 {
 OHOS::sptr<IUsbDdk> IUsbDdk::Get(bool isStub)
 {
-    (void)isStub;
+    if (g_useRealProxy) {
+        return IUsbDdk::Get("usb_ddk_service", isStub);
+    }
     return g_mockDdk;
 }
 } // namespace OHOS::HDI::Usb::Ddk::V1_1
@@ -100,11 +103,13 @@ protected:
             return realDdk_->Release();
         }));
         g_mockDdk = mockDdk_;
+        g_useRealProxy = true;
     }
 
     void TearDown() override
     {
         OH_Usb_Release();
+        g_useRealProxy = false;
         g_mockDdk = nullptr;
         mockDdk_ = nullptr;
         realDdk_ = nullptr;
@@ -121,11 +126,6 @@ protected:
  */
 HWTEST_F(UsbDdkRealServiceTest, CreateDeviceMemBufferNoPermTest, TestSize.Level1)
 {
-    ON_CALL(*mockDdk_, GetDeviceMemMapFd(testing::_, testing::_))
-        .WillByDefault(testing::Invoke([this](uint64_t deviceId, int &fd) {
-            return realDdk_->GetDeviceMemMapFd(deviceId, fd);
-        }));
-
     ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
 
     uint8_t *buffer = nullptr;
@@ -140,6 +140,7 @@ HWTEST_F(UsbDdkRealServiceTest, CreateDeviceMemBufferNoPermTest, TestSize.Level1
  */
 HWTEST_F(UsbDdkRealServiceTest, WritePipeNoPermTest, TestSize.Level1)
 {
+    g_useRealProxy = false;
     int memFd = memfd_create("usb_ddk_write_no_perm", 0);
     ASSERT_GE(memFd, 0);
     ON_CALL(*mockDdk_, GetDeviceMemMapFd(testing::_, testing::_))
@@ -159,7 +160,7 @@ HWTEST_F(UsbDdkRealServiceTest, WritePipeNoPermTest, TestSize.Level1)
     ASSERT_EQ(OH_Usb_CreateDeviceMemBuffer(TEST_DEVICE_ID, TEST_BUFFER_SIZE, &buffer), USB_DDK_SUCCESS);
     ASSERT_NE(buffer, nullptr);
 
-    ::UsbRequestPipe pipe = {};
+    UsbRequestPipe pipe = {};
     pipe.endpoint = USB_ENDPOINT_OUT;
     uint32_t transferredLength = 0;
     ASSERT_EQ(
@@ -176,6 +177,7 @@ HWTEST_F(UsbDdkRealServiceTest, WritePipeNoPermTest, TestSize.Level1)
  */
 HWTEST_F(UsbDdkRealServiceTest, ReadPipeNoPermTest, TestSize.Level1)
 {
+    g_useRealProxy = false;
     int memFd = memfd_create("usb_ddk_read_no_perm", 0);
     ASSERT_GE(memFd, 0);
     ON_CALL(*mockDdk_, GetDeviceMemMapFd(testing::_, testing::_))
@@ -195,7 +197,7 @@ HWTEST_F(UsbDdkRealServiceTest, ReadPipeNoPermTest, TestSize.Level1)
     ASSERT_EQ(OH_Usb_CreateDeviceMemBuffer(TEST_DEVICE_ID, TEST_BUFFER_SIZE, &buffer), USB_DDK_SUCCESS);
     ASSERT_NE(buffer, nullptr);
 
-    ::UsbRequestPipe pipe = {};
+    UsbRequestPipe pipe = {};
     pipe.endpoint = USB_ENDPOINT_IN;
     uint32_t transferredLength = 0;
     ASSERT_EQ(
@@ -203,5 +205,210 @@ HWTEST_F(UsbDdkRealServiceTest, ReadPipeNoPermTest, TestSize.Level1)
 
     ASSERT_EQ(OH_Usb_DestroyDeviceMemBuffer(&buffer), USB_DDK_SUCCESS);
     ASSERT_EQ(buffer, nullptr);
+}
+
+/*
+ * @tc.name: GetDeviceDescriptorNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, GetDeviceDescriptorNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    UsbDeviceDescriptor desc = {};
+    ASSERT_EQ(OH_Usb_GetDeviceDescriptor(TEST_DEVICE_ID, &desc), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: GetConfigDescriptorNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, GetConfigDescriptorNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    UsbDdkConfigDescriptor *config = nullptr;
+    ASSERT_EQ(OH_Usb_GetConfigDescriptor(TEST_DEVICE_ID, 0, &config), USB_DDK_NO_PERM);
+    ASSERT_EQ(config, nullptr);
+}
+
+/*
+ * @tc.name: ClaimInterfaceNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, ClaimInterfaceNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    uint64_t interfaceHandle = 0;
+    ASSERT_EQ(OH_Usb_ClaimInterface(TEST_DEVICE_ID, 0, &interfaceHandle), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: ReleaseInterfaceNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, ReleaseInterfaceNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+    ASSERT_EQ(OH_Usb_ReleaseInterface(0), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: SelectInterfaceSettingNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, SelectInterfaceSettingNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+    ASSERT_EQ(OH_Usb_SelectInterfaceSetting(0, 0), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: GetCurrentInterfaceSettingNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, GetCurrentInterfaceSettingNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    uint8_t settingIndex = 0;
+    ASSERT_EQ(OH_Usb_GetCurrentInterfaceSetting(0, &settingIndex), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: SendControlReadRequestNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, SendControlReadRequestNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    UsbControlRequestSetup setup = {};
+    uint8_t data[TEST_BUFFER_SIZE] = {};
+    uint32_t dataLen = TEST_BUFFER_SIZE;
+    ASSERT_EQ(OH_Usb_SendControlReadRequest(0, &setup, 0, data, &dataLen), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: SendControlWriteRequestNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, SendControlWriteRequestNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    UsbControlRequestSetup setup = {};
+    uint8_t data[TEST_BUFFER_SIZE] = {};
+    ASSERT_EQ(OH_Usb_SendControlWriteRequest(0, &setup, 0, data, TEST_BUFFER_SIZE), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: SendPipeRequestNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, SendPipeRequestNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    uint8_t buffer[TEST_BUFFER_SIZE] = {};
+    UsbDeviceMemMap devMmap = {buffer, TEST_BUFFER_SIZE, 0, TEST_BUFFER_SIZE, 0};
+    UsbRequestPipe pipe = {};
+    pipe.endpoint = USB_ENDPOINT_OUT;
+    ASSERT_EQ(OH_Usb_SendPipeRequest(&pipe, &devMmap), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: SendPipeRequestWithAshmemNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, SendPipeRequestWithAshmemNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    uint8_t address[TEST_BUFFER_SIZE] = {};
+    DDK_Ashmem ashmem = {-1, address, TEST_BUFFER_SIZE, 0, TEST_BUFFER_SIZE, 0};
+    UsbRequestPipe pipe = {};
+    pipe.endpoint = USB_ENDPOINT_OUT;
+    ASSERT_EQ(OH_Usb_SendPipeRequestWithAshmem(&pipe, &ashmem), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: CreateDeviceMemMapNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, CreateDeviceMemMapNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    UsbDeviceMemMap *devMmap = nullptr;
+    ASSERT_EQ(OH_Usb_CreateDeviceMemMap(TEST_DEVICE_ID, TEST_BUFFER_SIZE, &devMmap), USB_DDK_NO_PERM);
+    ASSERT_EQ(devMmap, nullptr);
+}
+
+/*
+ * @tc.name: GetDevicesNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, GetDevicesNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    Usb_DeviceArray devices = {nullptr, 0};
+    ASSERT_EQ(OH_Usb_GetDevices(&devices), USB_DDK_NO_PERM);
+    ASSERT_EQ(devices.num, 0u);
+}
+
+/*
+ * @tc.name: ReleaseResourceNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service. The service rejects the request with HDF_ERR_NOPERM because the test
+ *           process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, ReleaseResourceNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+    ASSERT_EQ(OH_Usb_ReleaseResource(), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: ControlTransferNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service through the V1_2 interface. The service rejects the request with
+ *           HDF_ERR_NOPERM because the test process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer
+ *           translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, ControlTransferNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    UsbControlRequestSetup setup = {};
+    setup.wLength = TEST_BUFFER_SIZE;
+    uint8_t data[TEST_BUFFER_SIZE] = {};
+    ASSERT_EQ(OH_Usb_ControlTransfer(TEST_DEVICE_ID, &setup, data, 0), USB_DDK_NO_PERM);
+}
+
+/*
+ * @tc.name: GetNonRootHubsNoPermTest
+ * @tc.desc: Calls the real usb_ddk_service through the V1_2 interface. The service rejects the request with
+ *           HDF_ERR_NOPERM because the test process has no ohos.permission.ACCESS_DDK_USB, and the DDK layer
+ *           translates it into USB_DDK_NO_PERM.
+ */
+HWTEST_F(UsbDdkRealServiceTest, GetNonRootHubsNoPermTest, TestSize.Level1)
+{
+    ASSERT_EQ(OH_Usb_Init(), USB_DDK_NO_PERM);
+
+    Usb_NonRootHubArray nonRootHub = {nullptr, 0};
+    ASSERT_EQ(OH_Usb_GetNonRootHubs(&nonRootHub), USB_DDK_NO_PERM);
 }
 } // namespace

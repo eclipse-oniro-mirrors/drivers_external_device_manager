@@ -308,6 +308,9 @@ if (external_device_manager_enable_service) {
       "permission_js_test:PermissionJsTest",
       "systemapi_js_test:SystemApiJsTest",
       "usb_ddk_permission_test:usb_ddk_permission_test",
+      "usb_ddk_permission_test:scsi_ddk_permission_test",
+      "usb_ddk_permission_test:serial_ddk_permission_test",
+      "usb_ddk_permission_test:hid_ddk_permission_test",
     ]
     if (external_device_manager_enable_pcie) {
       deps += [
