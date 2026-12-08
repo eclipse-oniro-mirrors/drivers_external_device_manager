@@ -195,16 +195,23 @@ void Device::OnConnect(const sptr<IRemoteObject> &remote, int resultCode)
         EDM_LOGE(MODULE_DEV_MGR, "failed to connect driver extension %{public}d", resultCode);
     }
 
-    std::lock_guard<std::recursive_mutex> lock(deviceMutex_);
-    UpdateDrvExtRemote(remote);
-    for (auto &[callingTokenId, callerInfo] : boundCallerInfos_) {
-        callerInfo.isBound = true;
-    }
+    sptr<IRemoteObject> remoteCopy;
+    uint64_t deviceId = 0;
+    decltype(callbacks_) callbacks;
+    {
+        std::lock_guard<std::recursive_mutex> lock(deviceMutex_);
+        UpdateDrvExtRemote(remote);
+        for (auto &[callingTokenId, callerInfo] : boundCallerInfos_) {
+            callerInfo.isBound = true;
+        }
 
-    sptr<IRemoteObject> remoteCopy = GetDrvExtRemote();
+        remoteCopy = GetDrvExtRemote();
+        deviceId = GetDeviceInfo()->GetDeviceId();
+        callbacks = callbacks_;
+    }
     // notify application
-    for (auto &callback : callbacks_) {
-        callback->OnConnect(GetDeviceInfo()->GetDeviceId(), remoteCopy, {static_cast<UsbErrCode>(resultCode), ""});
+    for (auto &callback : callbacks) {
+        callback->OnConnect(deviceId, remoteCopy, {static_cast<UsbErrCode>(resultCode), ""});
     }
 }
 
@@ -215,24 +222,30 @@ void Device::OnDisconnect(int resultCode)
         EDM_LOGE(MODULE_DEV_MGR, "failed to disconnect driver extension %{public}d", resultCode);
     }
 
-    std::lock_guard<std::recursive_mutex> lock(deviceMutex_);
-    ClearDrvExtRemote();
-    if (connectNofitier_ != nullptr) {
-        connectNofitier_->ClearDrvExtConnectionInfo();
+    uint64_t deviceId = 0;
+    decltype(callbacks_) callbacks;
+    {
+        std::lock_guard<std::recursive_mutex> lock(deviceMutex_);
+        ClearDrvExtRemote();
+        if (connectNofitier_ != nullptr) {
+            connectNofitier_->ClearDrvExtConnectionInfo();
+        }
+        deviceId = GetDeviceInfo()->GetDeviceId();
+        callbacks = callbacks_;
+        ClearBoundCallerInfos();
+        callbacks_.clear();
+        if (IsUnRegisted()) {
+            ExtDeviceManager::GetInstance().RemoveDeviceOfDeviceMap(shared_from_this());
+        }
+        std::string bundleInfo = GetBundleInfo();
+        std::string bundleName = Device::GetBundleName(bundleInfo);
+        std::string abilityName = Device::GetAbilityName(bundleInfo);
+        DriverExtensionController::GetInstance().StopDriverExtension(bundleName, abilityName);
     }
-    for (auto &callback : callbacks_) {
-        callback->OnUnBind(GetDeviceInfo()->GetDeviceId(), {static_cast<UsbErrCode>(resultCode), ""});
-        callback->OnDisconnect(GetDeviceInfo()->GetDeviceId(), {static_cast<UsbErrCode>(resultCode), ""});
+    for (auto &callback : callbacks) {
+        callback->OnUnBind(deviceId, {static_cast<UsbErrCode>(resultCode), ""});
+        callback->OnDisconnect(deviceId, {static_cast<UsbErrCode>(resultCode), ""});
     }
-    ClearBoundCallerInfos();
-    callbacks_.clear();
-    if (IsUnRegisted()) {
-        ExtDeviceManager::GetInstance().RemoveDeviceOfDeviceMap(shared_from_this());
-    }
-    std::string bundleInfo = GetBundleInfo();
-    std::string bundleName = Device::GetBundleName(bundleInfo);
-    std::string abilityName = Device::GetAbilityName(bundleInfo);
-    DriverExtensionController::GetInstance().StopDriverExtension(bundleName, abilityName);
 }
 
 void Device::UpdateDrvExtConnNotify()
