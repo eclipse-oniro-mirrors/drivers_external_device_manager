@@ -16,14 +16,14 @@
 
 ## 快速定位：按API面入口
 
-| 你在消费…… | 直接看 |
+| 消费场景 | 直接看 |
 |---|---|
 | SA 5110控制面（查询/绑定/解绑，C++ innerkits） | [API实体知识](external_device_manager-Api.md) 的"驱动扩展管理客户端"节 |
 | USB/HID/SCSI/Serial/Base DDK（驱动扩展内数据面C API） | [API实体知识](external_device_manager-Api.md) 对应DDK节（错误码、权限、@since逐项核实） |
 | 应用侧deviceManager/DriverExtensionAbility（ArkTS） | [API实体知识](external_device_manager-Api.md) 的"NAPI/ArkTS应用侧绑定"节（d.ts本体在跨仓） |
 | 服务配置/特性开关/DFX事件schema | [API实体知识](external_device_manager-Api.md) 的"SA profile与构建特性声明"节 |
 
-## 与其他知识的关系
+## 与相关知识的关系
 
 | 依赖 | 说明 |
 |---|---|

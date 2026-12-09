@@ -57,7 +57,7 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 头文件与目标库 | `interfaces/ddk/base/ddk_api.h`（目标 `ddk_base`，`frameworks/ddk/base/BUILD.gn`，安装于ndk目录，导出符号受 `frameworks/ddk/base/libddk_base.map` 约束） |
+| 头文件与目标库 | `interfaces/ddk/base/ddk_api.h`（目标 `ddk_base`，`frameworks/ddk/base/BUILD.gn`，安装于NDK目录，导出符号受 `frameworks/ddk/base/libddk_base.map` 约束） |
 | 关键方法 | `OH_DDK_CreateAshmem(const uint8_t *name, uint32_t size, DDK_Ashmem **ashmem)` 创建共享内存；`OH_DDK_MapAshmem(DDK_Ashmem *ashmem, const uint8_t ashmemMapType)` 映射到用户空间；`OH_DDK_UnmapAshmem(DDK_Ashmem *ashmem)` 解除映射；`OH_DDK_DestroyAshmem(DDK_Ashmem *ashmem)` 销毁 |
 | 数据类型 | DDK_Ashmem（ashmemFd/address/size/offset/bufferLength/transferredLength），定义于 `interfaces/ddk/base/ddk_types.h` |
 | 获取方式 | 公共C函数，链接ddk_base库直接调用 |
@@ -104,10 +104,10 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 头文件与目标库 | `interfaces/ddk/usb/usb_ddk_api.h`（目标 `usb_ndk`，`frameworks/ddk/usb/BUILD.gn`，安装于ndk目录） |
+| 头文件与目标库 | `interfaces/ddk/usb/usb_ddk_api.h`（目标 `usb_ndk`，`frameworks/ddk/usb/BUILD.gn`，安装于NDK目录） |
 | 关键方法 | 初始化/释放：`OH_Usb_Init`（@since 10）、`OH_Usb_Release`（10）、`OH_Usb_ReleaseResource`（14）；描述符：`OH_Usb_GetDeviceDescriptor`、`OH_Usb_GetConfigDescriptor`、`OH_Usb_FreeConfigDescriptor`（10）；接口：`OH_Usb_ClaimInterface`、`OH_Usb_ReleaseInterface`、`OH_Usb_SelectInterfaceSetting`、`OH_Usb_GetCurrentInterfaceSetting`（10）；控制/管道传输：`OH_Usb_SendControlReadRequest`、`OH_Usb_SendControlWriteRequest`、`OH_Usb_SendPipeRequest`（10）、`OH_Usb_SendPipeRequestWithAshmem`（12）、`OH_Usb_ControlTransfer`（26.0.0）、`OH_Usb_WritePipe`、`OH_Usb_ReadPipe`（26.1.0）；缓冲：`OH_Usb_CreateDeviceMemMap`、`OH_Usb_DestroyDeviceMemMap`（10）、`OH_Usb_CreateDeviceMemBuffer`、`OH_Usb_DestroyDeviceMemBuffer`（26.1.0）；枚举：`OH_Usb_GetDevices`（16）、`OH_Usb_GetNonRootHubs`（26.0.0） |
 | 数据类型 | `interfaces/ddk/usb/usb_ddk_types.h`：UsbControlRequestSetup、UsbDeviceDescriptor、UsbDdkConfigDescriptor（含interface/altsetting/extra）、UsbRequestPipe（interfaceHandle/timeout/endpoint）、UsbDeviceMemMap、Usb_DeviceArray（@since 16）、Usb_NonRootHubArray（@since 26.0.0，ID由总线号左移32位加设备地址构成） |
-| 获取方式 | 公共C函数，链接usb_ndk库直接调用；Init完成DDK服务连接后才可调用其他多数API |
+| 获取方式 | 公共C函数，链接USB DDK动态库直接调用；Init完成DDK服务连接后才可调用其余多数API |
 
 ### 语义与场景
 
@@ -132,7 +132,7 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 上游依赖 | HDI代理库 `libusb_ddk_proxy_1.1`、`libusb_ddk_proxy_1.2`（`frameworks/ddk/usb/BUILD.gn`）；`interfaces/innerkits/BUILD.gn` 的driver_ext_mgr_client（usb_ndk依赖之） |
+| 上游依赖 | HDI代理库 `libusb_ddk_proxy_1.1`、`libusb_ddk_proxy_1.2`（`frameworks/ddk/usb/BUILD.gn`）；`interfaces/innerkits/BUILD.gn` 的driver_ext_mgr_client（USB DDK框架层依赖之） |
 | 下游影响 | 驱动扩展进程内USB数据面读写；DDK事件上报（`hisysevent.yaml` 的EXTERNAL_DEVICE_DDK_EVENT） |
 | 平级关联 | 与USB Serial DDK/SCSI DDK同基于USB总线但协议层不同（Serial=ACM、SCSI=UAS）；与Base DDK组合ashmem传输；绑定前置（哪个deviceId可用）依赖驱动扩展管理客户端 |
 
@@ -151,7 +151,7 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 头文件与目标库 | `interfaces/ddk/hid/hid_ddk_api.h`（目标 `hid`，`frameworks/ddk/hid/BUILD.gn`，安装于ndk目录） |
+| 头文件与目标库 | `interfaces/ddk/hid/hid_ddk_api.h`（目标 `hid`，`frameworks/ddk/hid/BUILD.gn`，安装于NDK目录） |
 | 关键方法 | 虚拟设备三件套（@since 11）：`OH_Hid_CreateDevice(Hid_Device *hidDevice, Hid_EventProperties *hidEventProperties)` 返回deviceId、`OH_Hid_EmitEvent(int32_t deviceId, const Hid_EmitItem items[], uint16_t length)`、`OH_Hid_DestroyDevice(int32_t deviceId)`；真机访问（@since 18）：`OH_Hid_Init`、`OH_Hid_Release`、`OH_Hid_Open(uint64_t deviceId, uint8_t interfaceIndex, Hid_DeviceHandle **dev)`、`OH_Hid_Close`、`OH_Hid_Write`、`OH_Hid_Read`、`OH_Hid_ReadTimeout`、`OH_Hid_SetNonBlocking`、`OH_Hid_GetRawInfo`、`OH_Hid_GetRawName`、`OH_Hid_GetPhysicalAddress`、`OH_Hid_GetRawUniqueId`、`OH_Hid_SendReport`、`OH_Hid_GetReport`、`OH_Hid_GetReportDescriptor` |
 | 数据类型 | `interfaces/ddk/hid/hid_ddk_types.h`：Hid_Device（deviceName/vendorId/productId/version/bustype/properties）、Hid_EventProperties（事件类型/键值/绝对/相对/杂项数组+hidAbsMax/Min/Fuzz/Flat[64]）、Hid_EmitItem（type/code/value）、Hid_DeviceHandle（不透明句柄）、Hid_RawDevInfo、Hid_ReportType（INPUT/OUTPUT/FEATURE）；常量HID_MAX_REPORT_BUFFER_SIZE=16*1024-1 |
 | 获取方式 | 公共C函数，链接hid库直接调用 |
@@ -198,7 +198,7 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 头文件与目标库 | `interfaces/ddk/scsi/scsi_peripheral_api.h`（目标 `scsi`，`frameworks/ddk/scsi/BUILD.gn`，安装于ndk目录） |
+| 头文件与目标库 | `interfaces/ddk/scsi/scsi_peripheral_api.h`（目标 `scsi`，`frameworks/ddk/scsi/BUILD.gn`，安装于NDK目录） |
 | 关键方法 | `OH_ScsiPeripheral_Init`、`OH_ScsiPeripheral_Release`；`OH_ScsiPeripheral_Open(uint64_t deviceId, uint8_t interfaceIndex, ScsiPeripheral_Device **dev)`、`OH_ScsiPeripheral_Close`；标准命令：`OH_ScsiPeripheral_TestUnitReady`、`OH_ScsiPeripheral_Inquiry`、`OH_ScsiPeripheral_ReadCapacity10`、`OH_ScsiPeripheral_RequestSense`、`OH_ScsiPeripheral_Read10`、`OH_ScsiPeripheral_Write10`、`OH_ScsiPeripheral_Verify10`；透传：`OH_ScsiPeripheral_SendRequestByCdb`（自定CDB）；缓冲：`OH_ScsiPeripheral_CreateDeviceMemMap`、`OH_ScsiPeripheral_DestroyDeviceMemMap`；sense解析：`OH_ScsiPeripheral_ParseBasicSenseInfo`（16个API，全部@since 16） |
 | 数据类型 | `interfaces/ddk/scsi/scsi_peripheral_types.h`：ScsiPeripheral_Device、ScsiPeripheral_Response、ScsiPeripheral_IORequest、ScsiPeripheral_Request（CDB透传）、ScsiPeripheral_BasicSenseInfo等；常量SCSIPERIPHERAL_MIN_DESCRIPTOR_FORMAT_SENSE=8、SCSIPERIPHERAL_MIN_FIXED_FORMAT_SENSE=18 |
 | 获取方式 | 公共C函数，链接scsi库直接调用 |
@@ -248,7 +248,7 @@
 | 头文件与目标库 | `interfaces/ddk/usb_serial/usb_serial_api.h`（目标 `usb_serial_ndk`，`frameworks/ddk/usb_serial/BUILD.gn`；头文件自述Kit为DriverDevelopmentKit、库为 `libusb_serial.z.so`） |
 | 关键方法 | `OH_UsbSerial_Init`、`OH_UsbSerial_Release`；`OH_UsbSerial_Open(uint64_t deviceId, uint8_t interfaceIndex, UsbSerial_Device **dev)`、`OH_UsbSerial_Close`；数据面：`OH_UsbSerial_Read`、`OH_UsbSerial_Write`；参数配置：`OH_UsbSerial_SetBaudRate`、`OH_UsbSerial_SetParams`、`OH_UsbSerial_SetTimeout`、`OH_UsbSerial_SetFlowControl`；缓冲清理：`OH_UsbSerial_Flush`、`OH_UsbSerial_FlushInput`、`OH_UsbSerial_FlushOutput`（13个API，全部@since 16） |
 | 数据类型 | `interfaces/ddk/usb_serial/usb_serial_types.h`：UsbSerial_Device、UsbSerial_Params、UsbSerial_FlowControl等 |
-| 获取方式 | 公共C函数，链接usb_serial_ndk库直接调用 |
+| 获取方式 | 公共C函数，链接USB Serial DDK动态库直接调用 |
 
 ### 语义与场景
 

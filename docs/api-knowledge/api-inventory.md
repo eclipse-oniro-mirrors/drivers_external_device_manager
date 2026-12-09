@@ -8,7 +8,7 @@
 
 | API类别 | 覆盖内容（目录/头文件） | 主要消费者 | 稳定性 | 详细条目 |
 |---|---|---|---|---|
-| Inner API（C++ innerkits） | `interfaces/innerkits/driver_ext_mgr_client.h` | 系统服务/框架（本仓NAPI中间层与usb_ndk框架层） | 自由演进（inner_kits发布，签名变更需兼容评审） | 驱动扩展管理客户端 |
+| Inner API（C++ innerkits） | `interfaces/innerkits/driver_ext_mgr_client.h` | 系统服务/框架（本仓NAPI中间层与USB DDK框架层） | 自由演进（inner_kits发布，签名变更需兼容评审） | 驱动扩展管理客户端 |
 | SA IPC接口码 | `interfaces/innerkits/IDriverExtMgr.idl`、`interfaces/innerkits/hdf_ext_devmgr_interface_code.h` | SA 5110跨进程调用方 | IPC码冻结（禁删改重排，新码追加） | 驱动扩展管理客户端 |
 | 驱动模型API（DDK） | `interfaces/ddk/` 下base/usb/hid/scsi/usb_serial五组头文件 | 三方驱动扩展开发者（DriverExtensionAbility进程内） | 评审冻结+版本化（@since标注） | Base DDK、USB DDK、HID DDK、SCSI Peripheral DDK、USB Serial DDK |
 | NAPI / ArkTS公共API | `frameworks/js/napi/` 三个模块（d.ts本体在跨仓） | 系统应用/三方应用 | API评审冻结 | NAPI/ArkTS应用侧绑定 |
@@ -30,7 +30,7 @@
 |---|---|---|---|
 | `interfaces/innerkits/hdf_ext_devmgr_interface_code.h`（enum DriverExtMgrInterfaceCode） | QUERY_DEVICE=1、BIND_DEVICE、UNBIND_DEVICE、BIND_DRIVER_WITH_DEVICE_ID、UNBIND_DRIVER_WITH_DEVICE_ID、QUERY_DEVICE_INFO、QUERY_DRIVER_INFO、NOTIFY_USB_PERIPHERAL_FAULT=8，共8个接口码；INVALID_CODE=10为无效请求哨兵，码9预留 | IDL为 `interfaces/innerkits/IDriverExtMgr.idl`（8方法）与 `interfaces/innerkits/IDriverExtMgrCallback.idl`（OnConnect/OnDisconnect/OnUnBind三个oneway回调）；Proxy/Stub由idl工具从IDL生成 | 驱动扩展管理客户端 |
 
-### 3. 驱动模型API（DDK，公共C接口，安装于ndk目录）
+### 3. 驱动模型API（DDK，公共C接口，安装于NDK目录）
 
 | 头文件 | 库（BUILD.gn目标） | syscap | 权限 | 起始版本 | 条目 |
 |---|---|---|---|---|---|
@@ -66,7 +66,7 @@ ANI/Taihe绑定（`frameworks/js/ani/`、`frameworks/js/taihe/`）为taihe_ffi_g
 
 | API面 | 已知主要消费方 | 跨仓同步点（如有） |
 |---|---|---|
-| driver_ext_mgr_client（A1/A2） | 本仓 `frameworks/js/napi/device_manager/`（devicemanager_napi依赖该库）与 `frameworks/ddk/usb/BUILD.gn`（usb_ndk依赖该库）；外部仓消费方待核实（bundle.json未登记被依赖关系） | IDL与IPC码：Proxy/Stub由idl_gen_interface生成，改IDL须重新生成两侧；SA ID 5110对应跨仓 `system_ability_definition.h` |
+| driver_ext_mgr_client（A1/A2） | 本仓 `frameworks/js/napi/device_manager/`（devicemanager_napi依赖该库）与 `frameworks/ddk/usb/BUILD.gn`（该目录USB DDK库目标依赖本库）；外部仓消费方待核实（bundle.json未登记被依赖关系） | IDL与IPC码：Proxy/Stub由idl_gen_interface生成，改IDL须重新生成两侧；SA ID 5110对应跨仓 `system_ability_definition.h` |
 | 五组DDK（A6） | 三方驱动扩展开发者（DriverExtensionAbility进程内C调用） | 各DDK依赖HDI代理库版本：`libusb_ddk_proxy_1.1`、`libusb_ddk_proxy_1.2`、`libhid_ddk_proxy_1.0`、`libhid_ddk_proxy_1.1`、`libscsi_ddk_proxy_1.0`、`libusb_serial_ddk_proxy_1.0`（声明于各 `frameworks/ddk/` BUILD.gn）；`sa_profile/5110.json` 的 min_hdi_proxy_version 需与之同步 |
 | NAPI/ArkTS（A5） | 应用侧调用方（设备管理、驱动扩展Ability开发） | d.ts在跨仓interface/sdk_c；`frameworks/js/ani/` 与 `frameworks/js/taihe/` 生成物须与NAPI再生成同步 |
 | 配置声明（A8） | 产品配置、系统集成、构建系统 | min_hdi_proxy_version、SELinux标签（u:r:hdf_ext_devmgr:s0）、UID/GID变更需与安全/部件评审同步 |
