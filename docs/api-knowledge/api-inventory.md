@@ -30,15 +30,15 @@
 |---|---|---|---|
 | `interfaces/innerkits/hdf_ext_devmgr_interface_code.h`（enum DriverExtMgrInterfaceCode） | QUERY_DEVICE=1、BIND_DEVICE、UNBIND_DEVICE、BIND_DRIVER_WITH_DEVICE_ID、UNBIND_DRIVER_WITH_DEVICE_ID、QUERY_DEVICE_INFO、QUERY_DRIVER_INFO、NOTIFY_USB_PERIPHERAL_FAULT=8，共8个接口码；INVALID_CODE=10为无效请求哨兵，码9预留 | IDL为 `interfaces/innerkits/IDriverExtMgr.idl`（8方法）与 `interfaces/innerkits/IDriverExtMgrCallback.idl`（OnConnect/OnDisconnect/OnUnBind三个oneway回调）；Proxy/Stub由idl工具从IDL生成 | 驱动扩展管理客户端 |
 
-### 3. 驱动模型API（DDK，公共C接口，安装于NDK目录）
+### 3. 驱动模型API（DDK，公共C接口，以公共C API动态库发布）
 
-| 头文件 | 库（BUILD.gn目标） | syscap | 权限 | 起始版本 | 条目 |
+| 头文件 | 实现入口 | syscap | 权限 | 起始版本 | 条目 |
 |---|---|---|---|---|---|
-| `interfaces/ddk/base/ddk_api.h` | `ddk_base`（`frameworks/ddk/base/BUILD.gn`） | SystemCapability.Driver.DDK.Extension | 无（头文件未声明权限） | 12 | Base DDK |
-| `interfaces/ddk/usb/usb_ddk_api.h` | `usb_ndk`（`frameworks/ddk/usb/BUILD.gn`） | SystemCapability.Driver.USB.Extension | `ohos.permission.ACCESS_DDK_USB` | 10（个别API为14/16/26.0.0/26.1.0） | USB DDK |
-| `interfaces/ddk/hid/hid_ddk_api.h` | `hid`（`frameworks/ddk/hid/BUILD.gn`） | SystemCapability.Driver.HID.Extension | `ohos.permission.ACCESS_DDK_HID` | 11（真机访问类API为18） | HID DDK |
-| `interfaces/ddk/scsi/scsi_peripheral_api.h` | `scsi`（`frameworks/ddk/scsi/BUILD.gn`） | SystemCapability.Driver.SCSI.Extension | `ohos.permission.ACCESS_DDK_SCSI_PERIPHERAL` | 16 | SCSI Peripheral DDK |
-| `interfaces/ddk/usb_serial/usb_serial_api.h` | `usb_serial_ndk`（`frameworks/ddk/usb_serial/BUILD.gn`） | SystemCapability.Driver.UsbSerial.Extension | `ohos.permission.ACCESS_DDK_USB_SERIAL` | 16 | USB Serial DDK |
+| `interfaces/ddk/base/ddk_api.h` | `frameworks/ddk/base/ddk_api.cpp` | SystemCapability.Driver.DDK.Extension | 无（头文件未声明权限） | 12 | Base DDK |
+| `interfaces/ddk/usb/usb_ddk_api.h` | `frameworks/ddk/usb/usb_ddk_api.cpp` | SystemCapability.Driver.USB.Extension | `ohos.permission.ACCESS_DDK_USB` | 10（个别API为14/16/26.0.0/26.1.0） | USB DDK |
+| `interfaces/ddk/hid/hid_ddk_api.h` | `frameworks/ddk/hid/input_emit_event.cpp` | SystemCapability.Driver.HID.Extension | `ohos.permission.ACCESS_DDK_HID` | 11（真机访问类API为18） | HID DDK |
+| `interfaces/ddk/scsi/scsi_peripheral_api.h` | `frameworks/ddk/scsi/scsi_ddk_api.cpp` | SystemCapability.Driver.SCSI.Extension | `ohos.permission.ACCESS_DDK_SCSI_PERIPHERAL` | 16 | SCSI Peripheral DDK |
+| `interfaces/ddk/usb_serial/usb_serial_api.h` | `frameworks/ddk/usb_serial/usb_serial_ddk_api.cpp` | SystemCapability.Driver.UsbSerial.Extension | `ohos.permission.ACCESS_DDK_USB_SERIAL` | 16 | USB Serial DDK |
 
 USB Serial头文件自述Kit归属DriverDevelopmentKit、库名 `libusb_serial.z.so`；其余DDK头文件未见Kit/库名标注（以SDK发布形态为准，待核实）。
 
