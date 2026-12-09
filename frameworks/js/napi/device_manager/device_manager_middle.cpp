@@ -380,7 +380,7 @@ static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errM
         return businessError;
     }
 
-    auto msgString = GetNapiError(SERVICE_EXCEPTION);
+    auto msgString = GetNapiError(SERVICE_EXCEPTION_NEW);
     if (!msgString) {
         napi_get_undefined(env, &businessError);
         return businessError;
@@ -388,7 +388,7 @@ static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errM
 
     napi_value code = nullptr;
     napi_value msg = nullptr;
-    NAPI_CALL(env, napi_create_int32(env, SERVICE_EXCEPTION, &code));
+    NAPI_CALL(env, napi_create_int32(env, SERVICE_EXCEPTION_NEW, &code));
     NAPI_CALL(env, napi_create_string_utf8(env, msgString.value().c_str(), NAPI_AUTO_LENGTH, &msg));
     napi_create_error(env, nullptr, msg, &businessError);
     napi_set_named_property(env, businessError, "code", code);

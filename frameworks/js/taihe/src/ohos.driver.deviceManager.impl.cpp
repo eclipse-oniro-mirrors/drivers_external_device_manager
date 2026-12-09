@@ -152,7 +152,7 @@ static ani_object ConvertToBusinessError(ani_env *env, const ErrMsg &errMsg)
         return reinterpret_cast<ani_object>(businessError);
     }
 
-    auto msgString = GetNapiError(SERVICE_EXCEPTION);
+    auto msgString = GetNapiError(SERVICE_EXCEPTION_NEW);
     if (!msgString) {
         return reinterpret_cast<ani_object>(businessError);
     }
@@ -176,7 +176,7 @@ static ani_object ConvertToBusinessError(ani_env *env, const ErrMsg &errMsg)
         return reinterpret_cast<ani_object>(businessError);
     }
 
-    ani_double aniErrCode = static_cast<ani_double>(SERVICE_EXCEPTION);
+    ani_double aniErrCode = static_cast<ani_double>(SERVICE_EXCEPTION_NEW);
     ani_string errMsgStr;
     if (ANI_OK != env->String_NewUTF8(msgString->c_str(), msgString->size(), &errMsgStr)) {
         EDM_LOGE(MODULE_DEV_MGR, "convert errMsg to ani_string failed");
