@@ -46,6 +46,11 @@ if (external_device_manager_enable_pcie) {
       "hilog:libhilog",
       "init:libbegetutil",
     ]
+    cflags_cc = [
+      "-fno-asynchronous-unwind-tables",
+      "-fno-unwind-tables",
+      "-Os",
+    ]
     subsystem_name = "hdf"
     part_name = "external_device_manager"
   }
