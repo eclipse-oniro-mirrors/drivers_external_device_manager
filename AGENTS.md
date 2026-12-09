@@ -72,6 +72,19 @@ Provenance and refresh rules (generation baseline commit, priority over code dri
 | Entities, states, relationships, lifecycles (Device, DriverInfo, binding relation, DDK transfer resources) | [docs/knowledge/edm-Entity.md](docs/knowledge/edm-Entity.md) |
 | Technical mechanisms: principles, usage and constraints (IPC, bus extension, matching, persistence, permissions, DDK, self-unload, DFX, fault notification) | [docs/knowledge/edm-Technology.md](docs/knowledge/edm-Technology.md) |
 
+### API knowledge routing (docs/api-knowledge)
+
+Consumer-view API knowledge for SDD requirement development: API inventory, per-API contracts (signature/semantics/permission/error codes/threading), scenario usage skeletons, and API change conventions. Route to it by question type:
+
+| Question | Read first |
+| --- | --- |
+| Which API surfaces exist (innerkits/SA IPC/DDK/NAPI/config), who consumes them, how stable each is | [docs/api-knowledge/api-inventory.md](docs/api-knowledge/api-inventory.md) |
+| A specific API's signature, semantics, error codes, threading and permission constraints | [docs/api-knowledge/external_device_manager-Api.md](docs/api-knowledge/external_device_manager-Api.md) |
+| Which APIs to combine for a requirement scenario, usage skeletons and pitfalls | [docs/api-knowledge/external_device_manager-Api-Usage.md](docs/api-knowledge/external_device_manager-Api-Usage.md) |
+| Naming, error-code, compatibility, syscap and review rules for adding/changing APIs | [docs/api-knowledge/api-conventions.md](docs/api-knowledge/api-conventions.md) |
+
+Navigation: [docs/api-knowledge/README.md](docs/api-knowledge/README.md). Division of labor: knowledge/ explains how the module is implemented internally; api-knowledge/ explains how APIs are consumed and changed. Generated at baseline commit 88d3e022daa624ee7da959d147d11bdef9360adc (2026-12-09); sync the affected entries when APIs change (interfaces/ddk headers, IDL, IPC codes, NAPI bindings, config formats). When these docs conflict with code, code wins.
+
 On-demand reading order: for a task touching the bind/match flow read business-context.md then edm-Technology.md (matching + lifecycle sections); for API/compatibility questions read coding-standards.md then architecture.md (constraints); look up single terms in glossary.md directly.
 
 ### Task-based routing
