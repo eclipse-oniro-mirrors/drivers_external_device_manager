@@ -107,7 +107,7 @@ Cli --> App : napi_send_event → JS 回调
 ### 使用方式（Usage）
 | 子维度 | 内容 |
 |---|---|
-| 核心 API | 内部机制，无对外 API。观测面：PCIE_MATCH_EVENT 埋点（boardId/aliasMatched/aliasScore/blockReason/moduleName/statusMsg，hisysevent.yaml:47-55，pcie_driver_report_sys_event.cpp）；诊断面：hidumper 经 `DriverExtMgr::Dump` 输出匹配结果、门禁细节与模块状态（driver_ext_mgr.cpp:620-652） |
+| 核心 API | 内部机制，无对外 API。观测面：EXT_DEVICE_EVENT 埋点（OPERAT_TYPE=PCIE_DEVICE_MATCH，board/alias/aliasScore/blockReason/status 打包进 MESSAGE，pcie_driver_report_sys_event.cpp）；诊断面：hidumper 经 `DriverExtMgr::Dump` 输出匹配结果、门禁细节与模块状态（driver_ext_mgr.cpp:620-652） |
 
 ### 代码关联（Code）
 | 子维度 | 内容 |

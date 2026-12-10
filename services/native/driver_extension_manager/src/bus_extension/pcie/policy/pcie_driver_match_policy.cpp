@@ -427,6 +427,7 @@ void PcieDriverMatchPolicy::EvaluateBoard(const PcieDeviceInfo &board, const Pci
             board.boardId.c_str(), board.boundDriver.c_str());
         PcieDriverPolicyDecision decision;
         decision.boardId = board.boardId;
+        decision.moduleName = board.boundDriver;
         decision.boardHasBoundDriver = true;
         decision.blockReason = PcieDriverFailureReason::ALREADY_BOUND;
         decisions.push_back(decision);

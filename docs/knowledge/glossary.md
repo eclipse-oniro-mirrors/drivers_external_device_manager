@@ -64,7 +64,7 @@ provision 文件中的应用身份（AppProvisionInfo.appIdentifier），由 BMS
 `EDM_OK=0`，其余 `ErrCodeOffset(SUBSYS_DRIVERS, EDM_MODULE_ID=1)` 偏移（utils/include/edm_errors.h:23-48）。**易混**：DDK 返回码（USB_DDK_SUCCESS=0 等，interfaces/ddk/usb/usb_ddk_types.h）与 JS 错误码（201/202/401/22900001/26300001-03，device_manager_middle.h:27-35）是三套独立体系，分别用于 SA 内部、DDK C API、NAPI 层。
 
 ## 观测事件域（EXTERNAL_DEVICE）
-HiSysEvent 域，含 5 个 STATISTIC 事件（hisysevent.yaml:14-74）：DRIVER_PACKAGE_CYCLE_MANAGER（包生命周期）、EXT_DEVICE_EVENT（设备/绑定，CRITICAL）、PCIE_MATCH_EVENT（PCIE 驱动匹配）、EXTERNAL_DEVICE_SA_EVENT（SA 事件）、EXTERNAL_DEVICE_DDK_EVENT（DDK 调用）。字段 schema 是对外契约。
+HiSysEvent 域，含 4 个 STATISTIC 事件（hisysevent.yaml:14-63）：DRIVER_PACKAGE_CYCLE_MANAGER（包生命周期）、EXT_DEVICE_EVENT（设备/绑定，CRITICAL，PCIE 驱动匹配经 OPERAT_TYPE=PCIE_DEVICE_MATCH 上报）、EXTERNAL_DEVICE_SA_EVENT（SA 事件）、EXTERNAL_DEVICE_DDK_EVENT（DDK 调用）。字段 schema 是对外契约。
 
 ## 驱动包数据库（pkg.db）
 RDB 数据库，路径 /data/service/el1/public/pkg_service/pkg.db（pkg_database.h:31-33，目录由 sa_profile init job 创建），表 pkgInfoTable，安全等级 S1（pkg_database.cpp:32）。承载 PkgInfoTable 行，是匹配与查询的持久数据源；跨重启保留。

@@ -17,6 +17,7 @@
 
 #include "hisysevent.h"
 #include "hilog_wrapper.h"
+#include "driver_report_sys_event.h"
 #include "bus_extension/pcie/common/pcie_driver_types.h"
 
 using namespace OHOS::HiviewDFX;
@@ -25,7 +26,50 @@ namespace OHOS {
 namespace ExternalDeviceManager {
 
 namespace {
-constexpr const char* EVENT_NAME = "PCIE_MATCH_EVENT";
+/* Reuses the generic EXT_DEVICE_EVENT (already registered on all ROMs) instead of a dedicated
+ * PCIE_MATCH_EVENT. PCIE-specific fields are packed into MESSAGE as a self-describing
+ * "key=value;key=value" string so readers do not need a positional mapping table.
+ *
+ * EXT_DEVICE_EVENT is defined at CRITICAL level (hisysevent.yaml); PCIe match events therefore
+ * inherit CRITICAL (the removed PCIE_MATCH_EVENT was MINOR). This matches the existing USB
+ * device-match reporting (OPERAT_TYPE=DRIVER_DEVICE_MATCH), which already uses EXT_DEVICE_EVENT at
+ * CRITICAL; OPERAT_TYPE distinguishes the scenario, not the level. */
+constexpr const char* EVENT_NAME = "EXT_DEVICE_EVENT";
+
+/* Escape the field separators (';', '=') and the escape char ('\\') so a value containing them
+ * cannot corrupt the "key=value;key=value" layout. Readers unescape in reverse order:
+ * "\;" -> ';', "\=" -> '=', "\\" -> '\'. */
+void AppendField(std::string &message, const char *key, const std::string &value)
+{
+    if (value.empty()) {
+        return;
+    }
+    if (!message.empty()) {
+        message += ';';
+    }
+    message += key;
+    message += '=';
+    for (char ch : value) {
+        if (ch == '\\' || ch == ';' || ch == '=') {
+            message += '\\';
+        }
+        message += ch;
+    }
+}
+
+std::string BuildMessage(const std::string &reportType, const PcieDriverPolicyDecision &decision,
+    const std::string &statusMessage)
+{
+    std::string message;
+    AppendField(message, "stage", reportType);
+    AppendField(message, "board", decision.boardId);
+    AppendField(message, "alias", decision.aliasMatched);
+    AppendField(message, "aliasScore", std::to_string(decision.aliasScore));
+    AppendField(message, "boundDriver", decision.boardHasBoundDriver ? "1" : "0");
+    AppendField(message, "blockReason", PcieDriverFailureReasonToString(decision.blockReason));
+    AppendField(message, "status", statusMessage);
+    return message;
+}
 
 bool ReportDecisionLoadResults(const PcieDriverPolicyDecision &decision,
     const std::vector<PcieDriverLoadResult> &loadResults, std::vector<bool> &reportedResults)
@@ -52,20 +96,16 @@ void PcieDriverReportSysEvent::ReportDecision(const PcieDriverPolicyDecision& de
     const std::string& moduleName, const std::string& statusMessage, int32_t errCode,
     const std::string& reportType)
 {
+    std::string message = BuildMessage(reportType, decision, statusMessage);
     int32_t reportStatus = HiSysEventWrite(
         HiSysEvent::Domain::EXTERNAL_DEVICE, EVENT_NAME,
         HiSysEvent::EventType::STATISTIC,
-        "EVENTNAME", reportType,
-        "BOARD_ID", decision.boardId,
-        "ALIAS_MATCHED", decision.aliasMatched,
-        "ALIAS_SCORE", decision.aliasScore,
-        "BOARD_HAS_BOUND_DRIVER", decision.boardHasBoundDriver ? 1 : 0,
-        "BLOCK_REASON", PcieDriverFailureReasonToString(decision.blockReason),
-        "MODULE_NAME", moduleName,
-        "STATUS_MSG", statusMessage,
+        "OPERAT_TYPE", static_cast<int32_t>(PCIE_DEVICE_MATCH),
+        "DRIVER_NAME", moduleName,
+        "MESSAGE", message,
         "ERR_CODE", errCode);
     if (reportStatus != 0) {
-        EDM_LOGW(MODULE_SERVICE, "PCIE_MATCH_EVENT ReportDecision failed ret=%{public}d", reportStatus);
+        EDM_LOGW(MODULE_SERVICE, "EXT_DEVICE_EVENT ReportDecision failed ret=%{public}d", reportStatus);
     }
 }
 

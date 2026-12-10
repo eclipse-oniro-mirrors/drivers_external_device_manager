@@ -23,7 +23,7 @@
 
 - **禁止**修改 IDL 方法签名或重排 `DriverExtMgrInterfaceCode` 1-8（hdf_ext_devmgr_interface_code.h:23-30）；**禁止**手改生成物（stub/proxy、frameworks/js/ani、frameworks/js/taihe）。
 - **禁止**修改 DDK C API 的签名、参数类型、返回码值与 @since 版本（usb_ddk_api.h @since 10、ddk_api.h @since 12、scsi_peripheral_api.h @since 16 等公共版本化契约）。
-- **禁止**变更 hisysevent.yaml 中 5 个事件的字段名/类型/等级（DRIVER_PACKAGE_CYCLE_MANAGER、EXT_DEVICE_EVENT、EXTERNAL_DEVICE_SA_EVENT、EXTERNAL_DEVICE_DDK_EVENT、PCIE_MATCH_EVENT，hisysevent.yaml:16-74）——下游观测依赖该 schema。
+- **禁止**变更 hisysevent.yaml 中 4 个事件的字段名/类型/等级（DRIVER_PACKAGE_CYCLE_MANAGER、EXT_DEVICE_EVENT、EXTERNAL_DEVICE_SA_EVENT、EXTERNAL_DEVICE_DDK_EVENT，hisysevent.yaml:16-63）——下游观测依赖该 schema。
 - **禁止**变更 sa_profile 的 UID/GID/APL/SELinux 标签与 5110.json 的 `min_hdi_proxy_version`。
 
 ## 权限与安全

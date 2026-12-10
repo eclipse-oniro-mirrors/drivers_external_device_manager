@@ -44,8 +44,9 @@ inline std::string NormalizePcieModuleName(std::string moduleName)
  *   6-12 policy gates (gate 0b–6 plus ranking)
  *   13-14 module resolution
  *   15-16 preemption (not a hard failure)
- * These values are reported to HiSysEvent (PCIE_MATCH_EVENT.ERR_CODE). They are frozen for
- * external analysis: never renumber or reuse an existing value; append new reasons at the end.
+ * These values are reported to HiSysEvent (EXT_DEVICE_EVENT.ERR_CODE for PCIe match events).
+ * They are frozen for external analysis: never renumber or reuse an existing value; append new
+ * reasons at the end.
  */
 enum class PcieDriverFailureReason : int32_t {
     NONE = 0,

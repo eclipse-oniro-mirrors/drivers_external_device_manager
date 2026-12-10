@@ -36,6 +36,7 @@ enum EXTDEV_EXP_EVENT {  // 操作类型枚举
     GET_DEVICE_INFO,             // 设备信息获取
     CHANGE_FUNC,                 // 切换过程中生命周期
     DRIVER_DEVICE_MATCH,         // 设备与驱动匹配
+    PCIE_DEVICE_MATCH = 8,       // PCIE 板卡与驱动匹配（值对外冻结，禁止重排）
 };
 
 typedef struct ExtDevEvent {
