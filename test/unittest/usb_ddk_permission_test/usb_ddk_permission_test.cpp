@@ -21,6 +21,8 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <iproxy_broker.h>
+
 #include "hdf_base.h"
 #include "usb_ddk_api.h"
 #include "usb_ddk_types.h"
@@ -35,8 +37,9 @@ constexpr uint32_t TEST_BUFFER_SIZE = 64;
 constexpr uint8_t USB_ENDPOINT_IN = 0x81;
 constexpr uint8_t USB_ENDPOINT_OUT = 0x01;
 
-class MockUsbDdk : public OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk {
+class MockUsbDdk : public OHOS::HDI::IProxyBroker<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk> {
 public:
+    MockUsbDdk() : OHOS::HDI::IProxyBroker<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk>(nullptr) {}
     MOCK_METHOD(int32_t, Init, (), (override));
     MOCK_METHOD(int32_t, Release, (), (override));
     MOCK_METHOD(int32_t, GetDeviceDescriptor, (uint64_t deviceId, OHOS::HDI::Usb::Ddk::V1_0::UsbDeviceDescriptor &desc),

@@ -15,6 +15,7 @@
 
 #include "usb_ddk_api.h"
 #include <cerrno>
+#include <iproxy_broker.h>
 #include <memory.h>
 #include <mutex>
 #include <securec.h>
@@ -39,10 +40,13 @@ std::unordered_map<int32_t, int32_t> g_errorMap = {
     {HDF_SUCCESS, USB_DDK_SUCCESS},
     {HDF_ERR_NOT_SUPPORT, USB_DDK_INVALID_OPERATION},
     {HDF_FAILURE, USB_DDK_INVALID_OPERATION},
+    {HDF_ERR_INVALID_OBJECT, USB_DDK_INVALID_OPERATION},
     {HDF_ERR_INVALID_PARAM, USB_DDK_INVALID_PARAMETER},
     {HDF_ERR_BAD_FD, USB_DDK_INVALID_PARAMETER},
     {HDF_ERR_NOPERM, USB_DDK_NO_PERM},
     {HDF_DEV_ERR_NO_MEMORY, USB_DDK_MEMORY_ERROR},
+    {HDF_DEV_ERR_NO_DEVICE, USB_DDK_INVALID_OPERATION},
+    {HDF_ERR_MALLOC_FAIL, USB_DDK_MEMORY_ERROR},
     {HDF_ERR_OUT_OF_RANGE, USB_DDK_MEMORY_ERROR},
     {HDF_ERR_IO, USB_DDK_IO_FAILED},
     {HDF_ERR_TIMEOUT, USB_DDK_TIMEOUT}
@@ -53,6 +57,7 @@ static std::shared_mutex g_fdMapMutex;
 static std::mutex g_lifecycleMutex;
 #ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
 static bool g_initialized = false;
+static OHOS::sptr<OHOS::IRemoteObject::DeathRecipient> g_ddkRecipient = nullptr;
 std::unordered_map<uint8_t*, size_t> g_bufferSizeMap;
 constexpr uint8_t USB_DDK_ENDPOINT_DIR_MASK = 0x80;
 constexpr uint8_t USB_DDK_DIR_IN = 0x80;
@@ -61,6 +66,61 @@ OHOS::sptr<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk> GetDdk()
 {
     std::shared_lock<std::shared_mutex> lock(g_mutex);
     return g_ddk;
+}
+
+class UsbDdkDeathRecipient : public OHOS::IRemoteObject::DeathRecipient {
+public:
+    void OnRemoteDied(const OHOS::wptr<OHOS::IRemoteObject> &remote) override;
+};
+
+static void UnregisterDeathRecipient(const OHOS::sptr<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk> &ddk,
+    const OHOS::sptr<OHOS::IRemoteObject::DeathRecipient> &recipient)
+{
+    if (ddk == nullptr || recipient == nullptr) {
+        return;
+    }
+    OHOS::sptr<OHOS::IRemoteObject> remoteObject =
+        OHOS::HDI::hdi_objcast<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk>(ddk);
+    if (remoteObject != nullptr) {
+        remoteObject->RemoveDeathRecipient(recipient);
+    }
+}
+
+void UsbDdkDeathRecipient::OnRemoteDied(const OHOS::wptr<OHOS::IRemoteObject> &remote)
+{
+    (void)remote;
+    OHOS::sptr<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk> ddk = nullptr;
+    OHOS::sptr<OHOS::IRemoteObject::DeathRecipient> recipient = nullptr;
+    {
+        std::unique_lock<std::shared_mutex> lock(g_mutex);
+        EDM_LOGW(MODULE_USB_DDK, "usb ddk remote died");
+        g_initialized = false;
+        if (g_ddk == nullptr) {
+            return;
+        }
+        ddk = g_ddk;
+        recipient = g_ddkRecipient;
+        g_ddkRecipient.clear();
+        g_ddk.clear();
+    }
+    {
+        std::unordered_map<uint8_t*, int32_t> fdMap;
+        std::unordered_map<uint8_t*, size_t> bufferSizeMap;
+        std::unique_lock<std::shared_mutex> lock(g_fdMapMutex);
+        fdMap.swap(g_fdMap);
+        for (const auto& fdPair : fdMap) {
+            if (fdPair.second != -1) {
+                close(fdPair.second);
+            }
+        }
+        bufferSizeMap.swap(g_bufferSizeMap);
+        for (const auto& bufPair : bufferSizeMap) {
+            munmap(bufPair.first, bufPair.second);
+        }
+    }
+
+    UnregisterDeathRecipient(ddk, recipient);
+    EDM_LOGW(MODULE_USB_DDK, "remove death recipient success");
 }
 #endif
 } // namespace
@@ -99,16 +159,36 @@ int32_t OH_Usb_Init(void)
         return USB_DDK_INVALID_OPERATION;
     }
 
+    OHOS::sptr<OHOS::IRemoteObject::DeathRecipient> recipient = new UsbDdkDeathRecipient();
+    OHOS::sptr<OHOS::IRemoteObject> remoteObject =
+        OHOS::HDI::hdi_objcast<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk>(ddk);
+    if (remoteObject == nullptr || !remoteObject->AddDeathRecipient(recipient)) {
+        EDM_LOGE(MODULE_USB_DDK, "add death recipient failed");
+        recipient.clear();
+    }
+
     int32_t ret = TransToUsbCode(ddk->Init());
+    if (ret != USB_DDK_SUCCESS) {
+        // Init failed: revoke the newly registered death recipient and do not keep the handle,
+        // otherwise the next OH_Usb_Init would register another recipient and leak the previous one.
+        if (remoteObject != nullptr) {
+            remoteObject->RemoveDeathRecipient(recipient);
+        }
+        {
+            std::unique_lock<std::shared_mutex> lock(g_mutex);
+            g_ddk = ddk;
+            g_ddkRecipient.clear();
+        }
+        return ret;
+    }
     {
         std::unique_lock<std::shared_mutex> lock(g_mutex);
         g_ddk = ddk;
-        if (ret == USB_DDK_SUCCESS) {
-            g_initialized = true;
-        }
+        g_ddkRecipient = recipient;
+        g_initialized = true;
     }
 
-    return ret;
+    return USB_DDK_SUCCESS;
 #else
     return USB_DDK_INVALID_OPERATION;
 #endif
@@ -124,6 +204,7 @@ void OH_Usb_Release(void)
 #else
     std::lock_guard<std::mutex> lifecycleLock(g_lifecycleMutex);
     OHOS::sptr<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk> ddk = nullptr;
+    OHOS::sptr<OHOS::IRemoteObject::DeathRecipient> recipient = nullptr;
 
     {
         std::unique_lock<std::shared_mutex> lock(g_mutex);
@@ -132,6 +213,7 @@ void OH_Usb_Release(void)
             return;
         }
         ddk = g_ddk;
+        recipient = g_ddkRecipient;
     }
     {
         std::unordered_map<uint8_t*, int32_t> fdMap;
@@ -152,11 +234,13 @@ void OH_Usb_Release(void)
     int32_t ret = TransToUsbCode(ddk->Release());
     {
         std::unique_lock<std::shared_mutex> lock(g_mutex);
+        g_ddkRecipient.clear();
         g_ddk.clear();
         if (ret == USB_DDK_SUCCESS) {
             g_initialized = false;
         }
     }
+    UnregisterDeathRecipient(ddk, recipient);
 
 #endif
 }
@@ -169,6 +253,7 @@ int32_t OH_Usb_ReleaseResource()
 #ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
     std::lock_guard<std::mutex> lifecycleLock(g_lifecycleMutex);
     OHOS::sptr<OHOS::HDI::Usb::Ddk::V1_1::IUsbDdk> ddk = nullptr;
+    OHOS::sptr<OHOS::IRemoteObject::DeathRecipient> recipient = nullptr;
 
     {
         std::unique_lock<std::shared_mutex> lock(g_mutex);
@@ -177,6 +262,7 @@ int32_t OH_Usb_ReleaseResource()
             return USB_DDK_INVALID_OPERATION;
         }
         ddk = g_ddk;
+        recipient = g_ddkRecipient;
     }
     {
         std::unordered_map<uint8_t*, int32_t> fdMap;
@@ -202,8 +288,10 @@ int32_t OH_Usb_ReleaseResource()
         } else {
             g_initialized = false;
         }
+        g_ddkRecipient.clear();
         g_ddk.clear();
     }
+    UnregisterDeathRecipient(ddk, recipient);
     return ret;
 #else
     return USB_DDK_INVALID_OPERATION;
