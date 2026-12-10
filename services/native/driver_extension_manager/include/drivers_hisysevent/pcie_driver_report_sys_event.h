@@ -29,10 +29,12 @@ using OHOS::HDI::Pcie::V1_0::PcieDriverLoadResult;
 
 class PcieDriverReportSysEvent {
 public:
-    /* Report a merged decision+load event: board-level match info + module-level result.
+    /* Report a merged decision+load event via EXT_DEVICE_EVENT (OPERAT_TYPE=PCIE_DEVICE_MATCH).
      * errCode carries the block reason (policy) or the load status code (execution); 0 means success.
      * reportType distinguishes the reporting stage: "REPORT_DECISION" (policy evaluation) or
-     * "REPORT_LOAD_RESULT" (driver load execution). */
+     * "REPORT_LOAD_RESULT" (driver load execution). Board-level match info is packed into MESSAGE as
+     * a "key=value;key=value" string; moduleName -> DRIVER_NAME.
+     * MESSAGE field values escape ';', '=' and '\' with a backslash so the layout stays parseable. */
     static void ReportDecision(const PcieDriverPolicyDecision& decision,
                                const std::string& moduleName,
                                const std::string& statusMessage,

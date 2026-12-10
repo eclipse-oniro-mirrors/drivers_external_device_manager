@@ -100,6 +100,6 @@ Usbd <-- Dev : 枚举与传输
 | Ability 拉起/停止指令 | AbilityManagerService（`ConnectAbility`/`StopExtensionAbility`，driver_extension_controller.cpp:145/105） | 驱动实例生命周期受设备在位与绑定关系驱动 |
 | 驱动信息同步 | usbd HDI `IUsbDdk::UpdateDriverInfo/RemoveDriverInfo`（usb_driver_change_callback.cpp:41/54） | 把 driverUid/vids 下发 HDI，支撑 DDK 设备归属与访问控制 |
 | 持久化记录 | RDB `pkg.db` 的 `pkgInfoTable` 表（pkg_database.h:38-46） | 重启后恢复驱动目录，路径 /data/service/el1/public/pkg_service/ |
-| 观测事件 | HiSysEvent 域 EXTERNAL_DEVICE 的 5 个事件（hisysevent.yaml，含 PCIE_MATCH_EVENT） | 事件含设备/驱动标识与错误码，供 hiview 消费 |
+| 观测事件 | HiSysEvent 域 EXTERNAL_DEVICE 的 4 个事件（hisysevent.yaml；PCIE 驱动匹配经 EXT_DEVICE_EVENT 的 OPERAT_TYPE=PCIE_DEVICE_MATCH 上报） | 事件含设备/驱动标识与错误码，供 hiview 消费 |
 | 故障通知 | 通知服务（SA 3085），带 WantAgent 跳转 URI（notification_peripheral.cpp:36-40） | 外设故障对用户的可见提示 |
 | SA 自卸载指令 | samgr `UnloadSystemAbility(5110)`（etx_device_mgr.cpp:532，USB 非 pass-through 模式下 usbd 死亡时同样触发，usb_bus_extension.cpp:228） | 30 秒无设备时回收服务进程 |
