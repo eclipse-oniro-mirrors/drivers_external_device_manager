@@ -1,0 +1,10 @@
+{
+  global:
+    __cfi_check;
+    extern "C++" {
+      OHOS::ExternalDeviceManager::ExtDevReportSysEvent::*;
+      OHOS::ExternalDeviceManager::PcieDriverReportSysEvent::ReportReconcileRound*;
+    };
+  local:
+    *;
+};
