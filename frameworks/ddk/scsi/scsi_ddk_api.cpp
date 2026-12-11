@@ -229,7 +229,7 @@ static uint8_t ClampCdbLength(uint8_t cdbLength)
 
 static bool CopyDataToArray(const std::vector<uint8_t> &data, char *arr, uint32_t arrLen)
 {
-    if (arr == nullptr || data.size() > arrLen) {
+    if (arr == nullptr || arrLen == 0 || data.size() > arrLen) {
         return false;
     }
 
@@ -293,7 +293,7 @@ static int32_t ParseDescriptorFormatSense(uint8_t *senseData, uint8_t senseDataL
     uint8_t idx;
     uint8_t descLen;
 
-    for (idx = EIGHT_BYTE; idx < senseDataLen; idx += descLen + TWO_BYTE) {
+    for (idx = EIGHT_BYTE; idx + TWO_BYTE <= senseDataLen; idx += descLen + TWO_BYTE) {
         uint8_t descType = senseData[idx];
         descLen = senseData[idx + 1];
 
@@ -958,8 +958,8 @@ int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseD
         return DDK_EMULATOR_NOT_SUPPORT;
     }
 #ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    if (senseData == nullptr || senseInfo == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+    if (senseData == nullptr || senseInfo == nullptr || senseDataLen == 0) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is invalid");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
