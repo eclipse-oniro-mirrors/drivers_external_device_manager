@@ -828,4 +828,83 @@ describe("DeviceManagerJsTest", function () {
             expect(error.code).assertEqual(SERVICE_EXCEPTION_CODE_NEW);
         }
     })
+
+    /*
+     * @tc.name:DeviceManager_bindDevice_callbackErrorCode_001
+     * @tc.desc:verify bindDevice(old interface) error code is SERVICE_EXCEPTION(22900001) on both sync throw and async callback
+     * @tc.type: FUNC
+     */
+    it("DeviceManager_bindDevice_callbackErrorCode_001", 0, async function (done) {
+        console.info('----------------------DeviceManager_bindDevice_callbackErrorCode_001---------------------------');
+        var targetId = (deviceId != null) ? deviceId : BigInt(12345);
+        try {
+            deviceManager.bindDevice(targetId, function (error, data) {
+                // onDisconnect 回调，绑定成功路径不应走到
+                expect(false).assertTrue();
+                done();
+            }, function (error, data) {
+                // bindCallback 回调路径：绑定被接受后失败 → 走 serviceErrorCode(旧接口=22900001)
+                if (error != null && error.code != null) {
+                    expect(error.code).assertEqual(SERVICE_EXCEPTION_CODE);
+                }
+                done();
+            });
+            expect(false).assertTrue();
+            done();
+        } catch (error) {
+            // 同步失败路径：旧接口 bindDevice 服务异常码保持 22900001
+            expect(error.code).assertEqual(SERVICE_EXCEPTION_CODE);
+            done();
+        }
+    })
+
+    /*
+     * @tc.name:DeviceManager_unbindDevice_callbackErrorCode_001
+     * @tc.desc:verify unbindDevice(old interface) error code is SERVICE_EXCEPTION(22900001)
+     * @tc.type: FUNC
+     */
+    it("DeviceManager_unbindDevice_callbackErrorCode_001", 0, async function (done) {
+        console.info('----------------------DeviceManager_unbindDevice_callbackErrorCode_001---------------------------');
+        var targetId = (deviceId != null) ? deviceId : BigInt(12345);
+        try {
+            deviceManager.unbindDevice(targetId, function (error, data) {
+                // unbindCallback 回调路径：走 serviceErrorCode(旧接口=22900001)
+                if (error != null && error.code != null) {
+                    expect(error.code).assertEqual(SERVICE_EXCEPTION_CODE);
+                }
+                done();
+            });
+            expect(false).assertTrue();
+            done();
+        } catch (error) {
+            // 同步失败路径：旧接口 unbindDevice 服务异常码保持 22900001
+            expect(error.code).assertEqual(SERVICE_EXCEPTION_CODE);
+            done();
+        }
+    })
+
+    /*
+     * @tc.name:DeviceManager_unbindDriverWithDeviceId_callbackErrorCode_001
+     * @tc.desc:verify unbindDriverWithDeviceId(new interface) error code is SERVICE_EXCEPTION_NEW(26300001)
+     * @tc.type: FUNC
+     */
+    it("DeviceManager_unbindDriverWithDeviceId_callbackErrorCode_001", 0, async function (done) {
+        console.info('----------------DeviceManager_unbindDriverWithDeviceId_callbackErrorCode_001--------------------');
+        var targetId = (deviceId != null) ? deviceId : BigInt(12345);
+        try {
+            deviceManager.unbindDriverWithDeviceId(targetId, function (error, data) {
+                // unbindCallback 回调路径：走 serviceErrorCode(新接口=26300001)
+                if (error != null && error.code != null) {
+                    expect(error.code).assertEqual(SERVICE_EXCEPTION_CODE_NEW);
+                }
+                done();
+            });
+            expect(false).assertTrue();
+            done();
+        } catch (error) {
+            // 同步失败路径：新接口 unbindDriverWithDeviceId 服务异常码为 26300001
+            expect(error.code).assertEqual(SERVICE_EXCEPTION_CODE_NEW);
+            done();
+        }
+    })
 })
