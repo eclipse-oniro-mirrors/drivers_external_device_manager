@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import("//build/test.gni")
+import("//drivers/external_device_manager/extdevmgr.gni")
+
+declare_args() {
+  network_ddk_test_coverage = false
+}
+config("network_ddk_test_config") {
+  include_dirs = [
+    "include",
+    "${ext_mgr_path}/interfaces/ddk/network",
+    "${ext_mgr_path}/frameworks/ddk/network",
+    "${utils_path}/include",
+  ]
+  if (network_ddk_test_coverage) {
+    cflags_cc = [ "-fprofile-instr-generate", "-fcoverage-mapping" ]
+    ldflags = [ "-fprofile-instr-generate" ]
+  }
+}
+ohos_unittest("ddk_network_test") {
+  module_out_path = "external_device_manager/extension_device_manager"
+  defines = external_device_defines
+  sources = [ "src/ddk_network_test.cpp" ]
+  configs = [ "${utils_path}:utils_config", ":network_ddk_test_config" ]
+  remove_configs = [ "//build/config/compiler:no_exceptions" ]
+  cflags_cc = [ "-std=c++17" ]
+  external_deps = [
+    "bounds_checking_function:libsec_shared",
+    "c_utils:utils",
+    "drivers_interface_usb:libnetwork_ddk_proxy_1.0",
+    "drivers_interface_usb:libnetwork_ddk_stub_1.0",
+    "googletest:gmock_main",
+    "googletest:gtest_main",
+    "hdf_core:libhdi",
+    "hdf_core:libhdf_utils",
+    "hilog:libhilog",
+    "ipc:ipc_capi",
+    "ipc:ipc_core",
+    "samgr:samgr_proxy",
+  ]
+}
+group("network_ddk_unittest") {
+  testonly = true
+  deps = [ ":ddk_network_test" ]
+}
+
+if (is_emulator) {
+  # 单独编译未启用服务的客户端，验证公开接口的返回值。
+  ohos_unittest("ddk_network_emulator_test") {
+    module_out_path = "external_device_manager/extension_device_manager"
+    sources = [
+      "src/ddk_network_emulator_test.cpp",
+      "${ext_mgr_path}/frameworks/ddk/network/network_ddk_api.cpp",
+    ]
+    include_dirs = [ "${ext_mgr_path}/interfaces/ddk/network" ]
+    external_deps = [ "googletest:gtest_main" ]
+  }
+}

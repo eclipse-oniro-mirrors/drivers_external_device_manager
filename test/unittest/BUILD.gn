@@ -235,6 +235,9 @@ if (external_device_manager_enable_service) {
       ":recovery_mode_checker_test",
       "ddk_base_test:ddk_base_test",
       "ddk_scsi_test:ddk_scsi_test",
+      "ddk_audio_test:ddk_audio_test",
+      "ddk_network_test:network_ddk_unittest",
+      "ddk_blockstorage_test:blockstorage_unittest",
       "ddk_usb_config_desc_test",
       "ddk_usb_serial_test:ddk_usb_serial_test",
       "device_manager_js_test:DeviceManagerJsTest",
@@ -261,8 +264,11 @@ if (external_device_manager_enable_service) {
     if (is_emulator) {
       deps = []
       deps += [
+        "ddk_audio_test:ddk_audio_emulator_test",
         "ddk_base_test:ddk_base_emulator_test",
+        "ddk_blockstorage_test:ddk_blockstorage_emulator_test",
         "ddk_hid_test:ddk_hid_emulator_test",
+        "ddk_network_test:ddk_network_emulator_test",
         "ddk_scsi_test:ddk_scsi_emulator_test",
         "ddk_usb_serial_test:ddk_usb_serial_emulator_test",
         "ddk_usb_test:ddk_usb_emulator_test",
