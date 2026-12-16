@@ -148,7 +148,7 @@ namespace BlockStorageHdi = OHOS::HDI::Usb::BlockstorageDdk::V1_0;
 static bool IsMappingSizeValid(size_t size)
 {
     return size != 0 && size <= UINT32_MAX &&
-        size <= static_cast<uint64_t>(std::numeric_limits<off_t>::max());
+        size <= static_cast<size_t>(std::numeric_limits<off_t>::max());
 }
 
 static bool IsMappedRangeValid(const BlockStorage_DeviceMemMap *data)
