@@ -25,7 +25,7 @@
 namespace OHOS {
 namespace ExternalDeviceManager {
 
-/* ── modprobe.d configuration ────────────────────────────────────────── */
+/* modprobe.d configuration. */
 struct PcieDriverModprobeConfig {
     std::set<std::string>                         denylistedModules;
     std::map<std::string, std::string>            moduleOptions;

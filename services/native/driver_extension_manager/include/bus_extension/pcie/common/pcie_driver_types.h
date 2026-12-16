@@ -37,17 +37,8 @@ inline std::string NormalizePcieModuleName(std::string moduleName)
     return moduleName;
 }
 
-/* ── Failure reason enumeration ────────────────────────────────────────────
- *
- * Error codes shared by all modules, grouped by origin:
- *   1-5  metadata parsing
- *   6-12 policy gates (gate 0b–6 plus ranking)
- *   13-14 module resolution
- *   15-16 preemption (not a hard failure)
- * These values are reported to HiSysEvent (EXT_DEVICE_EVENT.ERR_CODE for PCIe match events).
- * They are frozen for external analysis: never renumber or reuse an existing value; append new
- * reasons at the end.
- */
+/* Codes for EXT_DEVICE_EVENT.ERR_CODE. Never renumber or reuse values.
+ * Append new reasons only. */
 enum class PcieDriverFailureReason : int32_t {
     NONE = 0,
     /* metadata parsing */
@@ -193,12 +184,7 @@ inline const char* PcieDriverLoadStatusToString(PcieDriverLoadStatus status)
     }
     return "UNKNOWN";
 }
-
-/* ═══════════════════════════════════════════════════════════════════════════
- * Data Transfer Objects
- * ═══════════════════════════════════════════════════════════════════════════ */
-
-/* ── PCIe board record ─────────────────────────────────────────────────── */
+/* PCIe board record */
 struct PcieDeviceInfo {
     std::string boardId;         /* BDF slot, e.g. "0002:21:00.0" */
     std::string sysfsPath;       /* /sys/bus/pci/devices/0002:21:00.0 */
@@ -210,7 +196,7 @@ struct PcieDeviceInfo {
     std::string boundDriver;     /* kernel driver name bound to this board, empty if none */
 };
 
-/* ── Driver file record ─────────────────────────────────────────────────── */
+/* Driver file record */
 struct PcieDriverRecord {
     std::string driverPath;      /* absolute path */
     std::string fileName;
@@ -223,7 +209,7 @@ struct PcieDriverSandboxSnapshot {
     std::vector<PcieDriverRecord> driverRecords;
 };
 
-/* ── Driver metadata (parsed from .modinfo) ─────────────────────────────── */
+/* Metadata from .modinfo. */
 struct PcieDriverMetadata {
     std::string              driverPath;
     std::vector<std::string> aliases;   /* PCI aliases, e.g. "pci:v000010ECd..." */
@@ -241,7 +227,7 @@ struct PcieDriverCandidate {
     PcieDriverMetadata metadata;
 };
 
-/* ── Kernel security context ───────────────────────────────────────────── */
+/* Kernel security context */
 struct KernelSecurityContext {
     std::string kernelVersion;      /* KABI version, e.g. "HongMengKernel-1.1.160" */
     std::string kernelRelease;      /* kernel release, e.g. "6.6.127-oh" */
@@ -251,7 +237,7 @@ struct KernelSecurityContext {
     bool        dslAvailable = false;
 };
 
-/* ── Policy decision (one per board x driver pair) ──────────────────────── */
+/* One decision per board-driver pair. */
 struct PcieDriverPolicyDecision {
     std::string boardId;
     std::string driverPath;
@@ -292,16 +278,15 @@ struct PcieDriverMatchResult {
     bool loadedModulesReadable = false;
 };
 
-/* ── Input/output compound types ───────────────────────────────────────── */
+/* Input/output compound types */
 struct PcieDriverPolicyInput {
     std::vector<PcieDeviceInfo>   boardRecords;
     std::vector<PcieDriverCandidate> driverCandidates;
     KernelSecurityContext          securityContext;
-    std::vector<std::string>       loadedModules;       /* kernel modules already available: loaded or built-in */
+    std::vector<std::string>       loadedModules;       /* Loaded or built-in modules. */
     std::vector<std::string>       dependencySnapshot;  /* sandbox + kernel modules */
     std::string                    sandboxRoot;
-    /* inspection (dump-only) mode: gates are evaluated as if the board were unbound, so an
-     * already-bound/loaded driver still reports its per-gate results. Never used for real loads. */
+    /* Dump-only mode reports gates for bound/loaded drivers without loading modules. */
     bool                          inspectionMode = false;
 };
 
@@ -325,7 +310,7 @@ struct PcieDriverManagerConfig {
     std::string builtinModulesPath; /* optional platform-provided modules.builtin path */
 };
 
-/* ── Manager orchestrator ──────────────────────────────────────────────── */
+/* Manager orchestrator */
 class IPcieDriverManager {
 public:
     virtual ~IPcieDriverManager() = default;

@@ -57,17 +57,8 @@ bool ValidateAliasFieldValue(const std::string &alias, size_t pos, size_t valueL
 }
 } // namespace
 
-/* ── ScoreAlias ───────────────────────────────────────────────────────────
- *
- * PCI alias format:  pci:v<vendor>d<device>sv<subvendor>sd<subdevice>
- *                        bc<baseclass>sc<subclass>i<interface>
- *
- * The seven fields appear in fixed order.  Score = count of fields where
- * the value is NOT a wildcard ('*' or '?').
- *
- * Fields are parsed at their expected offsets so hexadecimal values cannot be
- * mistaken for field tags.
- */
+/* Counts non-wildcard fields in fixed order (v, d, sv, sd, bc, sc, i).
+ * Parses expected positions to avoid treating hex digits as field tags. */
 int32_t PcieDriverMatchPolicy::ScoreAlias(const std::string &alias)
 {
     constexpr char PCI_ALIAS_PREFIX[] = "pci:";
@@ -121,14 +112,8 @@ int32_t PcieDriverMatchPolicy::ScoreAlias(const std::string &alias)
     return score;
 }
 
-/* ── KernelReleaseMatches ─────────────────────────────────────────────────
- *
- * Requires the first whitespace-delimited field of the module version
- * to equal the complete host kernel release, including any release suffix.
- * Subsequent vermagic flags are not part of the release.
- *
- * Empty inputs always return false.
- */
+/* Matches the first vermagic field to the full host release, including suffixes.
+ * Ignores trailing flags and rejects empty inputs. */
 namespace {
 
 std::string FirstToken(const std::string &value)
@@ -154,13 +139,7 @@ bool PcieDriverMatchPolicy::KernelReleaseMatches(const std::string &moduleVersio
     return FirstToken(moduleVersion) == hostRelease;
 }
 
-/* ── Gate 6: PathWithinSandbox ───────────────────────────────────────────
- *
- * Resolves both the driver path and the sandbox root to their canonical
- * absolute paths (realpath) before checking containment.  This closes
- * symlink-based and ../ traversal escapes that a naive prefix-match
- * would miss.
- */
+/* Uses realpath on both paths to reject symlink and ../ sandbox escapes. */
 bool PcieDriverMatchPolicy::PathWithinSandbox(const std::string &driverPath, const std::string &sandboxRoot)
 {
     if (sandboxRoot.empty() || driverPath.empty()) {
@@ -186,8 +165,7 @@ bool PcieDriverMatchPolicy::PathWithinSandbox(const std::string &driverPath, con
     return resolved.size() >= root.size() && resolved.compare(0, root.size(), root) == 0;
 }
 
-/* ── Gate 5: IsDuplicate (non-blocking skip) ──────────────────────────── */
-// Check whether the module is already loaded or built into the kernel to avoid loading it again.
+/* ── Gate 5: IsDuplicate (non-blocking skip) */
 bool PcieDriverMatchPolicy::IsDuplicate(
     const PcieDriverMetadata &metadata, const std::vector<std::string> &loadedModules)
 {
@@ -199,7 +177,7 @@ bool PcieDriverMatchPolicy::IsDuplicate(
     });
 }
 
-/* ── Gate 4: DependencyMet ─────────────────────────────────────────────── */
+/* Gate 4: DependencyMet */
 bool PcieDriverMatchPolicy::DependencyMet(
     const PcieDriverMetadata &metadata, const std::vector<std::string> &dependencySnapshot)
 {
@@ -213,7 +191,7 @@ bool PcieDriverMatchPolicy::DependencyMet(
     return true;
 }
 
-/* ── Gate 1: AliasMatches (bidirectional WildcardMatch, best score) ──── */
+/* Gate 1: AliasMatches (bidirectional WildcardMatch, best score) */
 bool PcieDriverMatchPolicy::AliasMatches(
     const PcieDeviceInfo &board, const PcieDriverMetadata &metadata, std::string &matchedAlias, int32_t &aliasScore)
 {
@@ -246,7 +224,7 @@ bool PcieDriverMatchPolicy::AliasMatches(
     return false;
 }
 
-/* ── Gate 2: KabiMatches (kabi preferred, vermagic fallback) ────────── */
+/* Gate 2: KabiMatches (kabi preferred, vermagic fallback) */
 bool PcieDriverMatchPolicy::KabiMatches(
     const PcieDriverMetadata &metadata, const KernelSecurityContext &securityContext)
 {
@@ -260,7 +238,7 @@ bool PcieDriverMatchPolicy::KabiMatches(
         KernelReleaseMatches(metadata.vermagic, securityContext.kernelRelease);
 }
 
-/* ── Gate 3: DslAllowed ────────────────────────────────────────────────── */
+/* Gate 3: DslAllowed */
 bool PcieDriverMatchPolicy::DslAllowed(const KernelSecurityContext &securityContext)
 {
     if (!securityContext.dslAvailable) {
@@ -269,7 +247,7 @@ bool PcieDriverMatchPolicy::DslAllowed(const KernelSecurityContext &securityCont
     return securityContext.dslSafetyLevel == DSL_KEXT_SIGNING_ALLOWED;
 }
 
-/* ── KABI precision for tie-breaking ───────────────────────────────────── */
+/* KABI precision for tie-breaking */
 int PcieDriverMatchPolicy::KabiPrecision(bool kabiMatched, bool vermagicMatched, bool kabiAvailable)
 {
     constexpr int KABI_AND_VERMAGIC_MATCHED = 4;
@@ -293,7 +271,7 @@ int PcieDriverMatchPolicy::KabiPrecision(bool kabiMatched, bool vermagicMatched,
     return NO_KABI_MATCH;
 }
 
-/* ── Tie-breaker ───────────────────────────────────────────────────────── */
+/* Tie-breaker */
 bool PcieDriverMatchPolicy::IsBetterDecision(
     const PcieDriverPolicyDecision &firstDecision, const PcieDriverPolicyDecision &secondDecision)
 {
@@ -315,7 +293,7 @@ bool PcieDriverMatchPolicy::IsBetterDecision(
     return firstDecision.driverPath < secondDecision.driverPath;
 }
 
-/* ── RankDecisions: one winner per board, rest → LOWER_PRECISION ──────── */
+/* RankDecisions: one winner per board, rest → LOWER_PRECISION */
 void PcieDriverMatchPolicy::RankDecisions(std::vector<PcieDriverPolicyDecision> &decisions)
 {
     std::stable_sort(decisions.begin(), decisions.end(), IsBetterDecision);
@@ -388,8 +366,7 @@ bool PcieDriverMatchPolicy::EvaluateDependencyAndLoadGates(const PcieDeviceInfo 
     decision.dependencyMet = true;
 
     if (IsDuplicate(driverMetadata, policyInput.loadedModules)) {
-        // In inspection mode the driver that is already bound to this board is the one under test:
-        // mark it as an already-loaded skip but keep evaluating later gates so their results stay visible.
+        // In inspection mode, keep evaluating the bound driver so later gate results remain visible.
         const bool inspectionOfBoundDriver = policyInput.inspectionMode && !board.boundDriver.empty() &&
             NormalizePcieModuleName(board.boundDriver) == NormalizePcieModuleName(driverMetadata.moduleName);
         decision.skipAlreadyLoaded = true;
@@ -416,8 +393,7 @@ void PcieDriverMatchPolicy::EvaluateBoard(const PcieDeviceInfo &board, const Pci
     std::vector<PcieDriverPolicyDecision> &decisions)
 {
     const bool boardHasBoundDriver = !board.boundDriver.empty();
-    // Inspection (dump-only) mode: the driver already bound to this board is the subject under test,
-    // so gate0 lets it through to report its per-gate results instead of short-circuiting the board.
+    // Inspection mode evaluates the bound driver instead of stopping at gate 0.
     const bool inspectionOfBoundDriver =
         policyInput.inspectionMode && boardHasBoundDriver && !policyInput.driverCandidates.empty();
     if (boardHasBoundDriver && !inspectionOfBoundDriver) {
@@ -446,8 +422,7 @@ void PcieDriverMatchPolicy::EvaluateBoard(const PcieDeviceInfo &board, const Pci
         decision.moduleName = driverMetadata.moduleName;
         decision.driverMtime = static_cast<int64_t>(driverFileInfo.mtime);
         decision.boardHasBoundDriver = boardHasBoundDriver;
-        // Gate 0 (pre-candidate): a board bound to a different kernel driver must not be preempted.
-        // In inspection mode the candidate matching the bound driver passes; other candidates still block.
+        // Inspection passes gate 0 only for the candidate matching the bound driver.
         if (inspectionOfBoundDriver &&
             NormalizePcieModuleName(board.boundDriver) != NormalizePcieModuleName(driverMetadata.moduleName)) {
             EDM_LOGI(MODULE_SERVICE,
@@ -466,7 +441,7 @@ void PcieDriverMatchPolicy::EvaluateBoard(const PcieDeviceInfo &board, const Pci
     }
 }
 
-/* ── Evaluate: 6-gate chain, double loop board×driver ─────────────────── */
+/* Evaluate: 6-gate chain, double loop board×driver */
 std::vector<PcieDriverPolicyDecision> PcieDriverMatchPolicy::Evaluate(const PcieDriverPolicyInput &policyInput)
 {
     std::vector<PcieDriverPolicyDecision> decisions;

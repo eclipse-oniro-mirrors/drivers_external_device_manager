@@ -64,7 +64,7 @@ static const std::string PERMISSION_NAME = "ohos.permission.ACCESS_EXTENSIONAL_D
 static const std::string ACCESS_DDK_DRIVERS_PERMISSION = "ohos.permission.ACCESS_DDK_DRIVERS";
 
 #ifdef ENABLE_PCIE
-/* ── PCIe driver reconcile ─────────────────────────────────────────────── */
+/* PCIe driver reconcile */
 namespace {
 
 constexpr size_t CONFIG_TYPE_WORD_INDEX = 0;
@@ -257,8 +257,7 @@ void DumpPcieGateDetails(int fd, const PcieDriverMatchResult &matchResult)
         dprintf(fd, "    gate6: sandbox path -> %s\n",
             PcieGateStatusToString(gate6Evaluated, decision.blockReason != PcieDriverFailureReason::PATH_ESCAPE));
         if (decision.boardHasBoundDriver) {
-            // gate0 blocks only when the bound driver differs from this candidate; a candidate that
-            // matches the bound driver passes gate0 (inspection mode) and continues to later gates.
+            // Inspection passes gate 0 only for the candidate matching the bound driver.
             const bool gate0Blocked = decision.blockReason == PcieDriverFailureReason::ALREADY_BOUND;
             dprintf(fd, "    gate0: boardHasBoundDriver=%d  -> %s\n", decision.boardHasBoundDriver,
                 gate0Blocked ? "BLOCK (ALREADY_BOUND)" : "PASS");
@@ -312,8 +311,7 @@ void DumpPcieModuleStates(int fd, const PcieDriverMatchResult &matchResult,
             reportedModules.insert(NormalizePcieModuleName(moduleState->moduleName));
         }
     }
-    // Modules bound to a board may still be loaded after their sandbox KO file is removed. Report the
-    // live kernel binding state so the dump reflects what is actually running, not just sandbox files.
+    // Report live bindings even after sandbox KO files are removed.
     std::set<std::string> loadedModules = ReadLoadedKernelModules();
     for (const auto &board : devices) {
         if (board.boundDriver.empty() ||
@@ -347,7 +345,6 @@ bool IsPcieDriverLoadBlockedForTest()
     return RecoveryModeChecker::IsRecoveryMode();
 }
 #endif
-/* ── File reader ───────────────────────────────────────────────────── */
 bool ReadFile(int fileFd, std::string &content)
 {
     struct stat fileStatus;
@@ -369,7 +366,6 @@ bool ReadFile(int fileFd, std::string &content)
     return readSize == 0;
 }
 
-/* ── modprobe.d loader ─────────────────────────────────────────────── */
 std::vector<std::string> SplitModprobeLine(std::string line)
 {
     size_t commentPosition = line.find('#');
@@ -508,7 +504,7 @@ PcieDriverModprobeConfig LoadModprobeConfig(const std::string &sandboxRoot)
     return config;
 }
 
-/* ── Build deps ────────────────────────────────────────────────────── */
+/* Build deps */
 std::shared_ptr<PcieDriverManager> BuildPcieDriverManagerDeps(const PcieDriverManagerConfig &pcieDriverConfig)
 {
     auto parser = std::make_shared<PcieDriverMetadataParser>();
@@ -645,8 +641,7 @@ int DriverExtMgr::Dump(int fd, const std::vector<std::u16string> &args)
     } else {
         dprintf(fd, "\n========== Board Records: Host query failed ==========\n");
     }
-    // Dump is a read-only inspection: evaluate gates as if boards were unbound so an already-loaded
-    // driver still reports its per-gate results. This never triggers a load.
+    // Inspect gates for bound/loaded drivers without loading modules.
     auto matchResult = pcieDriverManager_->MatchBoardDrivers(devices, true);
     DumpPcieDriverRecords(fd, matchResult);
     if (!boardsReadable) {

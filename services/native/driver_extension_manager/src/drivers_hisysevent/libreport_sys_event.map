@@ -3,6 +3,7 @@
     __cfi_check;
     extern "C++" {
       OHOS::ExternalDeviceManager::ExtDevReportSysEvent::*;
+      OHOS::ExternalDeviceManager::PcieDriverReportSysEvent::ReportDecision*;
       OHOS::ExternalDeviceManager::PcieDriverReportSysEvent::ReportReconcileRound*;
     };
   local:
