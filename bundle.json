@@ -57,6 +57,7 @@
                 "access_token",
                 "relational_store",
                 "drivers_interface_input",
+                "drivers_interface_pcie",
                 "cJSON",
                 "distributed_notification_service",
                 "i18n",
