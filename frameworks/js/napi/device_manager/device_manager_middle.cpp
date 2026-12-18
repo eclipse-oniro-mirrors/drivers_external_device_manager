@@ -71,7 +71,8 @@ static void MarkEnvActive(napi_env env)
     g_cleanedEnvSet.erase(env);
 }
 
-static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errMsg);
+static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errMsg,
+    const int32_t errorCode = SERVICE_EXCEPTION);
 static napi_value ConvertToJsDeviceId(const napi_env &env, uint64_t deviceId);
 static napi_value GetCallbackResult(const napi_env &env, uint64_t deviceId, const sptr<IRemoteObject> &drvExtObj);
 
@@ -190,7 +191,7 @@ ErrCode DeviceManagerCallback::OnConnect(uint64_t deviceId, const sptr<IRemoteOb
         napi_handle_scope scope = nullptr;
         napi_open_handle_scope(data->env, &scope);
         napi_value result = GetCallbackResult(data->env, data->deviceId, drvExtObj);
-        napi_value err = ConvertToBusinessError(data->env, errMsg);
+        napi_value err = ConvertToBusinessError(data->env, errMsg, data->serviceErrorCode);
 
         napi_ref bindCallbackRef = nullptr;
         napi_deferred bindDeferredLocal = nullptr;
@@ -267,14 +268,14 @@ ErrCode DeviceManagerCallback::OnDisconnect(uint64_t deviceId, const ErrMsg &err
 
         if (onDisconnectRef != nullptr &&
             napi_get_reference_value(data->env, onDisconnectRef, &disConnCallback) == napi_ok) {
-            napi_value err = ConvertToBusinessError(data->env, errMsg);
+            napi_value err = ConvertToBusinessError(data->env, errMsg, data->serviceErrorCode);
             napi_value argv[PARAM_COUNT_2] = {err, result};
             napi_value callResult;
             napi_call_function(data->env, nullptr, disConnCallback, PARAM_COUNT_2, argv, &callResult);
             EDM_LOGI(MODULE_DEV_MGR, "onDisconnect callback finish.");
         }
 
-        napi_value err = ConvertToBusinessError(data->env, unBindErrMsgLocal);
+        napi_value err = ConvertToBusinessError(data->env, unBindErrMsgLocal, data->serviceErrorCode);
         if (unbindCallbackRef != nullptr) {
             napi_value callback;
             NAPI_CALL_RETURN_VOID(data->env, napi_get_reference_value(data->env, unbindCallbackRef, &callback));
@@ -372,7 +373,8 @@ static napi_value CreateBusinessError(const napi_env &env, const int32_t errCode
     return businessError;
 }
 
-static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errMsg)
+static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errMsg,
+    const int32_t errorCode)
 {
     napi_value businessError = nullptr;
     if (errMsg.IsOk()) {
@@ -380,7 +382,7 @@ static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errM
         return businessError;
     }
 
-    auto msgString = GetNapiError(SERVICE_EXCEPTION_NEW);
+    auto msgString = GetNapiError(errorCode);
     if (!msgString) {
         napi_get_undefined(env, &businessError);
         return businessError;
@@ -388,7 +390,7 @@ static napi_value ConvertToBusinessError(const napi_env &env, const ErrMsg &errM
 
     napi_value code = nullptr;
     napi_value msg = nullptr;
-    NAPI_CALL(env, napi_create_int32(env, SERVICE_EXCEPTION_NEW, &code));
+    NAPI_CALL(env, napi_create_int32(env, errorCode, &code));
     NAPI_CALL(env, napi_create_string_utf8(env, msgString.value().c_str(), NAPI_AUTO_LENGTH, &msg));
     napi_create_error(env, nullptr, msg, &businessError);
     napi_set_named_property(env, businessError, "code", code);
@@ -797,7 +799,7 @@ static napi_value BindDevice(napi_env env, napi_callback_info info)
         }
         g_callbackMap[data->deviceId] = data;
     }
-    CleanupOldData(oldData, env, SERVICE_EXCEPTION);
+    CleanupOldData(oldData, env, oldData != nullptr ? oldData->serviceErrorCode : SERVICE_EXCEPTION);
 
     UsbErrCode retCode = g_edmClient.BindDevice(deviceId, g_edmCallback);
     if (retCode != UsbErrCode::EDM_OK) {
@@ -937,6 +939,7 @@ static napi_value BindDriverWithDeviceId(napi_env env, napi_callback_info info)
     }
     data->env = env;
     data->deviceId = deviceId;
+    data->serviceErrorCode = SERVICE_EXCEPTION_NEW;
 
     NAPI_CALL(env, napi_create_reference(env, argv[1], 1, &data->onDisconnect));
 
@@ -951,7 +954,7 @@ static napi_value BindDriverWithDeviceId(napi_env env, napi_callback_info info)
         }
         g_callbackMap[data->deviceId] = data;
     }
-    CleanupOldData(oldData, env, SERVICE_EXCEPTION_NEW);
+    CleanupOldData(oldData, env, oldData != nullptr ? oldData->serviceErrorCode : SERVICE_EXCEPTION_NEW);
 
     UsbErrCode retCode = g_edmClient.BindDriverWithDeviceId(deviceId, g_edmCallback);
     if (retCode != UsbErrCode::EDM_OK) {

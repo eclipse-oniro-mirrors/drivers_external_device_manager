@@ -46,6 +46,7 @@ public:
     napi_deferred bindDeferred;
     napi_deferred unbindDeferred;
     ErrMsg unBindErrMsg;
+    int32_t serviceErrorCode = SERVICE_EXCEPTION;
     mutable std::mutex dataMutex;
 
     void DeleteNapiRef();
