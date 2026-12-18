@@ -41,7 +41,7 @@ struct PcieDriverManagerDeps {
     std::function<PcieDriverModprobeConfig(const std::string &)> modprobeConfigLoader;
 };
 
-/* ── Manager orchestrator ────────────────────────────────────────────── */
+/* Manager orchestrator */
 
 class PcieDriverManager : public IPcieDriverManager {
 public:

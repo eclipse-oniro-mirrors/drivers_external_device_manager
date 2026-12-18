@@ -24,64 +24,45 @@
 namespace OHOS {
 namespace ExternalDeviceManager {
 
-/*
- * PcieDriverMatchPolicy — pure-function policy engine for PCIe driver matching.
- *
- * Evaluates each board x driver pair through a fixed-order 6-gate chain,
- * producing deterministic PcieDriverPolicyDecisions.  Post-processing
- * ranks multiple eligible drivers per board and selects the best match.
- *
- * This module does NOT perform I/O — all inputs arrive through
- * PcieDriverPolicyInput.
- */
+/* Uses PcieDriverPolicyInput to evaluate six gates and rank matches deterministically. */
 class PcieDriverMatchPolicy {
 public:
-    /* ── Public entry point ────────────────────────────────────────── */
-
-    /* Run the full 6-gate evaluation for every board x driver pair,
-     * then rank and resolve conflicts. */
+    /* Evaluates all board-driver pairs and ranks the results. */
     std::vector<PcieDriverPolicyDecision> Evaluate(const PcieDriverPolicyInput& policyInput);
-
-    /* ── Pure function utilities (public, stateless, testable) ──────── */
 
     static int32_t ScoreAlias(const std::string& alias);
     static bool KernelReleaseMatches(const std::string& moduleVersion,
                                      const std::string& hostRelease);
 
-    /* ── Per-gate helpers ──────────────────────────────────────────── */
-
-    /* Gate 1: match board modalias against driver aliases.
-     * Bidirectional PcieWildcardMatch over all aliases, select highest ScoreAlias. */
+    /* Gate 1 matches modalias bidirectionally and selects the highest-scoring alias. */
     static bool AliasMatches(const PcieDeviceInfo& board,
                              const PcieDriverMetadata& metadata,
                              std::string& matchedAlias,
                              int32_t& aliasScore);
 
-    /* Gate 2: KABI check — kabi or vermagic (fallback) vs host version. */
+    /* Gate 2 matches KABI, falling back to vermagic. */
     static bool KabiMatches(const PcieDriverMetadata& metadata,
                             const KernelSecurityContext& securityContext);
 
-    /* Gate 3: DSL safety-level whitelist check. */
+    /* Gate 3 checks allowed DSL safety levels. */
     static bool DslAllowed(const KernelSecurityContext& securityContext);
 
-    /* Gate 4: all depends entries must exist in dependency snapshot. */
+    /* Gate 4 requires all hard dependencies in the snapshot. */
     static bool DependencyMet(const PcieDriverMetadata& metadata,
                              const std::vector<std::string>& dependencySnapshot);
 
-    /* Gate 5: skip if module is already loaded or built into the kernel. */
+    /* Gate 5 skips loaded or built-in modules. */
     static bool IsDuplicate(const PcieDriverMetadata& metadata,
                             const std::vector<std::string>& loadedModules);
 
-    /* Gate 6: driverPath must have sandbox root prefix. */
+    /* Gate 6 requires the driver path within the sandbox. */
     static bool PathWithinSandbox(const std::string& driverPath,
                                   const std::string& sandboxRoot);
 
-    /* ── Post-processing ───────────────────────────────────────────── */
-
-    /* Sort decisions by priority; per board, best keeps checkPassed=true, rest → LOWER_PRECISION. */
+    /* Keep the best candidate per board and mark the rest LOWER_PRECISION. */
     static void RankDecisions(std::vector<PcieDriverPolicyDecision>& decisions);
 
-    /* Tie-breaker for RankDecisions. */
+    /* Compares two candidates using the ranking rules. */
     static bool IsBetterDecision(const PcieDriverPolicyDecision& firstDecision,
                                  const PcieDriverPolicyDecision& secondDecision);
 

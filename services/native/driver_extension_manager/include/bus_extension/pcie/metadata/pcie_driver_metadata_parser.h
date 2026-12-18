@@ -25,13 +25,13 @@ namespace ExternalDeviceManager {
 
 class PcieDriverMetadataParser {
 public:
-    // Tests supply ELF bytes through this callback instead of reading the driver file.
+    // Optional reader for injecting ELF bytes in tests.
     using FileReader = std::function<bool(const std::string& driverPath,
                                            std::string& content)>;
 
-    // Production reads only the required ELF sections from the actual driver file.
+    // Reads only the required ELF sections by default.
     PcieDriverMetadataParser() = default;
-    // Stores a test file reader; this constructor selects the injected reading path.
+    // Uses the supplied reader instead of opening the driver file.
     explicit PcieDriverMetadataParser(FileReader fileReader);
     ~PcieDriverMetadataParser() = default;
 
@@ -47,9 +47,9 @@ private:
                                        PcieDriverFailureReason reason,
                                        const PcieDriverMetadata& partialMetadata);
 
-    // Retains the injected reader for subsequent Parse calls.
+    // Reader used by Parse when injection is enabled.
     FileReader fileReader_;
-    // Distinguishes default file access from an explicitly supplied reader, including an empty one.
+    // Tracks injection even when the supplied reader is empty.
     bool useInjectedFileReader_ = false;
 };
 

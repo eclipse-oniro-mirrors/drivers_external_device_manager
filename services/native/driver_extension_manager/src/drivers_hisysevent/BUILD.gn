@@ -25,9 +25,7 @@ ohos_shared_library("report_sys_event") {
   if (external_device_manager_enable_pcie) {
     sources += [ "pcie_driver_report_sys_event.cpp" ]
   }
-  # Skip the version script in coverage builds, consistent with the HDI/IDL build
-  # templates. Coverage instrumentation adds extra runtime symbols, and keeping the
-  # export list unchanged in coverage builds avoids any risk to data collection.
+  # Skip export restrictions for coverage runtime symbols, as HDI/IDL templates do.
   if (!use_clang_coverage) {
     version_script = "libreport_sys_event.map"
   }

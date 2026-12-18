@@ -197,7 +197,7 @@ const PcieDriverMetadata *PcieDriverManager::FindMetadataByDriverPath(
     return nullptr;
 }
 
-/* ── ScanSandbox ─────────────────────────────────────────────────────── */
+/* ScanSandbox */
 bool PcieDriverManager::ScanSandbox(const std::string &sandboxRoot, PcieDriverSandboxSnapshot &snapshot)
 {
     DIR *sandboxDirectory = opendir(sandboxRoot.c_str());
@@ -317,8 +317,7 @@ void PcieDriverManager::AddLoadFailure(const std::string &driverPath, PcieDriver
     evaluationStatus.loadResults.push_back(loadResult);
 }
 
-// Check kernel compatibility and sandbox paths for all modules to load, including dependencies.
-// Record the reason and return false if any check fails.
+// Checks kernel compatibility and sandbox paths, including dependencies. Records the first failure.
 bool PcieDriverManager::ValidateResolvedModules(const std::vector<PcieDriverResolvedModule> &resolvedModules,
     const KernelSecurityContext &securityContext, PcieDriverManagerStatus &evaluationStatus,
     const std::string &boardId) const
@@ -418,7 +417,7 @@ void PcieDriverManager::BuildLoadRequests(std::vector<PcieDriverPolicyDecision> 
     }
 }
 
-/* ── RunEvaluation ──────────────────────────────────────────────────── */
+/* RunEvaluation */
 PcieDriverManagerStatus PcieDriverManager::RunEvaluation(const std::vector<PcieDeviceInfo> &devices,
     const std::vector<PcieDriverRecord> &driverRecords, std::vector<PcieDriverLoadItem> *loadRequests,
     bool inspectionMode)
@@ -462,7 +461,7 @@ PcieDriverManagerStatus PcieDriverManager::RunEvaluation(const std::vector<PcieD
     std::vector<PcieDriverPolicyDecision> decisions = driverManagerDependencies_.policyEvaluator(policyInput);
     const DriverLoadRequestContext loadRequestContext {
         metadataList, moduleIndex, availableModuleNames, securityContext};
-    // inspection mode is dump-only: never build load requests, even if a decision passes.
+    // Inspection mode only reports decisions and never creates load requests.
     if (inspectionMode) {
         evaluationStatus.decisions = std::move(decisions);
         return evaluationStatus;
@@ -478,7 +477,7 @@ PcieDriverManagerStatus PcieDriverManager::RunEvaluation(const std::vector<PcieD
     return evaluationStatus;
 }
 
-/* ── Public methods ──────────────────────────────────────────────────── */
+/* Public methods */
 
 PcieDriverMatchResult PcieDriverManager::MatchBoardDrivers(
     const std::vector<PcieDeviceInfo> &devices, bool inspectionMode)

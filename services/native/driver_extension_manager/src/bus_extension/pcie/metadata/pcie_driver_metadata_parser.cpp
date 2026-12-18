@@ -137,12 +137,7 @@ std::vector<std::string> SplitCsv(const std::string &commaSeparatedText)
     return entries;
 }
 
-/* ── ELF .modinfo section extraction ─────────────────────────────────
- *
- * Locates the .modinfo section via ELF section headers instead of
- * scanning the entire file.  Handles both 32-bit and 64-bit ELF,
- * little-endian and big-endian.  Returns the raw section content.
- */
+/* Extracts .modinfo via section headers from 32/64-bit ELF files in either byte order. */
 template <typename UnsignedInteger>
 UnsignedInteger ReadElfUnsignedInteger(const uint8_t *data, bool needSwap)
 {
@@ -377,8 +372,7 @@ bool PcieDriverMetadataParser::SplitModinfo(const std::string &modinfoContent, P
         } else if (std::isprint(static_cast<unsigned char>(character)) || character == '\t') {
             currentEntry.push_back(character);
         } else {
-            /* non-printable byte (e.g. ARM64 instructions between ELF sections):
-               treat as splitter to avoid corrupting the next modinfo entry */
+            /* Treat non-printable bytes as entry separators. */
             if (!currentEntry.empty()) {
                 TryParseLine(currentEntry, metadata);
                 hasEntries = true;
