@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -28,7 +28,7 @@
  * @brief 声明供 USB 主机访问音频设备的公开接口。
  *
  * @kit DriverDevelopmentKit
- * @library libaudio.z.so
+ * @library libaudio_ddk.z.so
  * @syscap SystemCapability.Driver.Audio.Extension
  * @since 16
  */

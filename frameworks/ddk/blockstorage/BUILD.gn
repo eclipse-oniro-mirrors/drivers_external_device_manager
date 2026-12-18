@@ -15,6 +15,7 @@ import("//build/ohos.gni")
 import("../../../extdevmgr.gni")
 
 ohos_shared_library("blockstorage") {
+  output_name = "blockstorage_ddk"
   include_dirs = [
     "${ext_mgr_path}/interfaces/ddk/blockstorage/",
     "${utils_path}/include/",
