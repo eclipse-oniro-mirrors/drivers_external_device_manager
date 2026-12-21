@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -27,7 +27,7 @@ extern "C" {
 /**
  * @brief Defines error codes for BlockStorage DDK.
  *
- * @since 16
+ * @since 26.1.0
  */
 enum BlockStorageDdkErrCode {
     /** @error The operation is successful. */
@@ -77,7 +77,7 @@ enum BlockStorageDdkErrCode {
 
 typedef struct BlockStorageDevice BlockStorage_Device;
 
-/** 本次设备响应。返回码表达调用结果，应用依据状态及有效 Sense 判断业务。 */
+/** Device response. The return code reports API execution; inspect status and valid Sense data for device results. */
 typedef struct BlockStorage_Response {
     uint8_t status;
     uint8_t senseData[252];
@@ -91,7 +91,7 @@ typedef struct BlockStorage_Response {
     uint32_t transferredLength;
 } BlockStorage_Response;
 
-/** START STOP UNIT 的原始控制字节及毫秒超时。 */
+/** Raw START STOP UNIT control bytes and timeout in milliseconds. */
 typedef struct BlockStorage_StartStopRequest {
     uint8_t byte1;
     uint8_t byte4;
@@ -103,7 +103,7 @@ typedef struct BlockStorage_StartStopRequest {
  * @brief Device memory map created by calling <b>OH_BlockStorage_CreateDeviceMemMap</b>.
  * It carries the data phase of Read, Write and SendSecurityCommand.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef struct BlockStorage_DeviceMemMap {
     /** Buffer address. */
@@ -119,7 +119,7 @@ typedef struct BlockStorage_DeviceMemMap {
 } BlockStorage_DeviceMemMap;
 
 typedef struct {
-    /** SCSI 外围设备类型；0xFF 表示尚未取得。 */
+    /** SCSI peripheral device type; 0xFF means not yet obtained. */
     uint8_t deviceType;
     char vendorId[9];
     char productId[17];

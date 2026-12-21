@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -17,13 +17,14 @@
  * @addtogroup BlockStorageDDK
  * @{
  *
- * @brief USB block storage abstraction layer — LBA-level block read/write, capacity inquiry, and security protocols for applications.
+ * @brief USB block storage abstraction layer — LBA-level block read/write, capacity inquiry, and security protocols for
+ * applications.
  *
- * The underlying layer communicates with the kernel sg driver via /dev/sg* nodes + SG_IO ioctl, without depending on libusb.
- * Does not perform mount()/umount(); mounting capability is proxied by the system StorageDaemon.
+ * The underlying layer communicates with the kernel sg driver via /dev/sg* nodes + SG_IO ioctl, without depending on
+ * libusb. Does not perform mount()/umount(); mounting capability is proxied by the system StorageDaemon.
  * Encryption/decryption callbacks execute locally at the API layer (software crypto pipeline), bypassing HDI IPC.
  *
- * @since 16
+ * @since 26.1.0
  */
 
 /**
@@ -33,8 +34,8 @@
  *
  * @kit DriverDevelopmentKit
  * @library libblockstorage_ddk.z.so
- * @syscap SystemCapability.Driver.Storage.Extension
- * @since 16
+ * @syscap SystemCapability.Driver.BlockStorage.Extension
+ * @since 26.1.0
  */
 
 #ifndef BLOCKSTORAGE_DDK_API_H
@@ -55,7 +56,7 @@ extern "C" {
  * @return {@link OH_BLOCKSTORAGE_DDK_SUCCESS} if successful;
  *         {@link OH_BLOCKSTORAGE_DDK_INIT_ERROR} initialization failed.
  *         {@link OH_BLOCKSTORAGE_DDK_SERVICE_ERROR} communication with the DDK service failed.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Init(void);
 
@@ -68,7 +69,7 @@ int32_t OH_BlockStorage_Init(void);
  * @return {@link OH_BLOCKSTORAGE_DDK_SUCCESS} if successful;
  *         {@link OH_BLOCKSTORAGE_DDK_INIT_ERROR} not initialized.
  *         {@link OH_BLOCKSTORAGE_DDK_SERVICE_ERROR} communication with the DDK service failed.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Release(void);
 
@@ -93,14 +94,15 @@ int32_t OH_BlockStorage_Release(void);
  *         {@link OH_BLOCKSTORAGE_DDK_MEMORY_ERROR} memory allocation failed;
  *         {@link OH_BLOCKSTORAGE_DDK_BUSY} the device is occupied;
  *         {@link OH_BLOCKSTORAGE_DDK_SERVICE_ERROR} communication or reply validation failed.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Open(uint64_t deviceId, BlockStorage_Device **dev);
 
 /**
  * @brief Close — Closes the device handle.
  *
- * Finish device operations and destroy application mappings before closing. If remote cleanup is unconfirmed, retry using the original handle.
+ * Finish device operations and destroy application mappings before closing. If remote cleanup is unconfirmed, retry
+ * using the original handle.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
  * @param dev Address of the device handle. Set to null after the handle is released.
@@ -110,7 +112,7 @@ int32_t OH_BlockStorage_Open(uint64_t deviceId, BlockStorage_Device **dev);
  *         {@link OH_BLOCKSTORAGE_DDK_NO_PERM} permission denied;
  *         {@link OH_BLOCKSTORAGE_DDK_SERVICE_ERROR} communication with the original service failed;
  *         {@link OH_BLOCKSTORAGE_DDK_IO_ERROR} local descriptor close reported an error.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Close(BlockStorage_Device **dev);
 
@@ -124,60 +126,72 @@ int32_t OH_BlockStorage_Close(BlockStorage_Device **dev);
  * @param info Output: device information snapshot.
  * @return {@link OH_BLOCKSTORAGE_DDK_SUCCESS} if successful;
  *         {@link OH_BLOCKSTORAGE_DDK_DEVICE_NOT_FOUND} dev or info is null;
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_GetDeviceInfo(BlockStorage_Device *dev, BlockStorageDeviceInfo *info);
 
 /**
- * @brief 显式查询容量；RC10 的完整 GOOD 响应达到边界时再发 RC16。短响应保留容量输出。
- * 返回码表示调用结果，设备状态、有效 Sense 和实传字节数见 response。
- * 调用失败时输出不作为本次有效结果。
+ * @brief Explicitly queries capacity; sends RC16 when a complete GOOD RC10 response reaches its boundary. Short replies preserve capacity outputs.
+ * The return code reports API execution. Inspect response for device status, valid Sense data, and actual transferred bytes.
+ * Outputs from a failed call are not valid results for that operation.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_ReadCapacity(BlockStorage_Device *dev, uint64_t *blockCount,
     uint32_t *blockSize, BlockStorage_Response *response);
 
 /**
- * @brief 从设备读取逻辑块到 data 指定的共享区；bufferLength=count×blockSize。
- * 返回码表示调用结果，设备状态、有效 Sense 和实传字节数见 response。
- * 调用失败时输出不作为本次有效结果。
+ * @brief Reads logical blocks into the shared region selected by data; bufferLength must equal count multiplied by blockSize.
+ * The return code reports API execution. Inspect response for device status, valid Sense data, and actual transferred bytes.
+ * Outputs from a failed call are not valid results for that operation.
+ *
+ * @note On failure, the mapped payload is undefined and must not be consumed or reused without initialization.
+ * A failed read may leave device ciphertext in the mapping. Crypto callbacks write into temporary buffers;
+ * their output replaces the mapping only after successful completion with the expected length.
+ * Temporary allocation failure returns OH_BLOCKSTORAGE_DDK_MEMORY_ERROR; callback failure or an unexpected
+ * callback output length returns OH_BLOCKSTORAGE_DDK_CRYPTO_ERROR. Successful encrypted writes retain ciphertext.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Read(BlockStorage_Device *dev, uint64_t lba, uint32_t count,
     BlockStorage_DeviceMemMap *data, BlockStorage_Response *response);
 
 /**
- * @brief 将 data 指定共享区的数据写入设备；注册加密时回填密文且不自动恢复原文。
- * 返回码表示调用结果，设备状态、有效 Sense 和实传字节数见 response。
- * 调用失败时输出不作为本次有效结果。
+ * @brief Writes the selected shared region to the device. Registered encryption replaces plaintext with ciphertext without automatic restoration.
+ * The return code reports API execution. Inspect response for device status, valid Sense data, and actual transferred bytes.
+ * Outputs from a failed call are not valid results for that operation.
+ *
+ * @note On failure, the mapped payload is undefined and must not be consumed or reused without initialization.
+ * A failed read may leave device ciphertext in the mapping. Crypto callbacks write into temporary buffers;
+ * their output replaces the mapping only after successful completion with the expected length.
+ * Temporary allocation failure returns OH_BLOCKSTORAGE_DDK_MEMORY_ERROR; callback failure or an unexpected
+ * callback output length returns OH_BLOCKSTORAGE_DDK_CRYPTO_ERROR. Successful encrypted writes retain ciphertext.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Write(BlockStorage_Device *dev, uint64_t lba, uint32_t count,
     BlockStorage_DeviceMemMap *data, BlockStorage_Response *response);
 
 /**
- * @brief 发送一次 SYNCHRONIZE CACHE(10)，同步整个逻辑单元。
- * 返回码表示调用结果，设备状态、有效 Sense 和实传字节数见 response。
- * 调用失败时输出不作为本次有效结果。
+ * @brief Sends one SYNCHRONIZE CACHE(10) for the entire logical unit.
+ * The return code reports API execution. Inspect response for device status, valid Sense data, and actual transferred bytes.
+ * Outputs from a failed call are not valid results for that operation.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Sync(BlockStorage_Device *dev, BlockStorage_Response *response);
 
 /**
- * @brief 使用 lba/count 构造单范围 UNMAP 列表，并交付设备响应。
- * 返回码表示调用结果，设备状态、有效 Sense 和实传字节数见 response。
- * 调用失败时输出不作为本次有效结果。
+ * @brief Builds a single-range UNMAP list from lba/count and returns the device response.
+ * The return code reports API execution. Inspect response for device status, valid Sense data, and actual transferred bytes.
+ * Outputs from a failed call are not valid results for that operation.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Discard(BlockStorage_Device *dev, uint64_t lba, uint32_t count,
     BlockStorage_Response *response);
@@ -193,7 +207,7 @@ int32_t OH_BlockStorage_Discard(BlockStorage_Device *dev, uint64_t lba, uint32_t
  * @param callback Crypto callback functions and context; NULL to unregister.
  * @return {@link OH_BLOCKSTORAGE_DDK_SUCCESS} if successful;
  *         {@link OH_BLOCKSTORAGE_DDK_DEVICE_NOT_FOUND} dev is null.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_SetCryptoVendorCallback( BlockStorage_Device *dev, const BlockStorage_CryptoVendorCallback *callback);
 
@@ -211,7 +225,7 @@ int32_t OH_BlockStorage_SetCryptoVendorCallback( BlockStorage_Device *dev, const
  * @return {@link OH_BLOCKSTORAGE_DDK_SUCCESS} if successful;
  *         {@link OH_BLOCKSTORAGE_DDK_DEVICE_NOT_FOUND} dev or devMmap is null, or device not opened;
  *         {@link OH_BLOCKSTORAGE_DDK_MEMORY_ERROR} mmap failed.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_CreateDeviceMemMap(BlockStorage_Device *dev, size_t size,
     BlockStorage_DeviceMemMap **devMmap);
@@ -224,17 +238,24 @@ int32_t OH_BlockStorage_CreateDeviceMemMap(BlockStorage_Device *dev, size_t size
  * @return {@link OH_BLOCKSTORAGE_DDK_SUCCESS} if successful;
  *         {@link OH_BLOCKSTORAGE_DDK_DEVICE_NOT_FOUND} devMmap is null;
  *         {@link OH_BLOCKSTORAGE_DDK_MEMORY_ERROR} munmap failed.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_DestroyDeviceMemMap(BlockStorage_DeviceMemMap *devMmap);
 
 /**
- * @brief 使用共享区透传安全协议数据；INC_512 时长度为 512 字节的整数倍。
- * 返回码表示调用结果，设备状态、有效 Sense 和实传字节数见 response。
- * 调用失败时输出不作为本次有效结果。
+ * @brief Passes security protocol data through shared memory. With INC_512, length must be a multiple of 512 bytes.
+ * The return code reports API execution. Inspect response for device status, valid Sense data, and actual transferred bytes.
+ * Outputs from a failed call are not valid results for that operation.
+ *
+ * @note Depending on the device, protocol, and payload, this operation may change credentials, lock
+ * the device, erase encryption keys, or permanently destroy data. The DDK cannot undo these effects.
+ * It uses ACCESS_DDK_BLOCKSTORAGE and device ownership checks, with no separate security-command permission,
+ * protocol whitelist, or secondary authorization. The application must validate the target and intended operation.
+ * API success does not establish protocol authentication or confirm device command success; inspect response
+ * and interpret the protocol payload according to the device specification.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_SendSecurityCommand(BlockStorage_Device *dev, bool isIn, uint8_t securityProtocol,
     uint16_t spSpecific, bool inc512, BlockStorage_DeviceMemMap *data, BlockStorage_Response *response);
@@ -248,26 +269,26 @@ int32_t OH_BlockStorage_SendSecurityCommand(BlockStorage_Device *dev, bool isIn,
  * @param dev         Device handle.
  * @param errorDetail Output: SCSI error detail.
  * @return {@link OH_BLOCKSTORAGE_DDK_SUCCESS} on retrieval; invalid pointers return an error.
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_GetLastError(BlockStorage_Device *dev, BlockStorageErrorDetail *errorDetail);
 
 /**
- * @brief 发送一次 START STOP UNIT 弹出；不额外刷盘，不回收设备句柄。
- * 返回码表示调用结果，设备状态、有效 Sense 和实传字节数见 response。
- * 调用失败时输出不作为本次有效结果。
+ * @brief Sends one START STOP UNIT eject command without additional cache synchronization or handle release.
+ * The return code reports API execution. Inspect response for device status, valid Sense data, and actual transferred bytes.
+ * Outputs from a failed call are not valid results for that operation.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_Eject(BlockStorage_Device *dev, BlockStorage_Response *response);
 
 /**
- * @brief 按原始控制字节同步发送 START STOP UNIT，无数据阶段。
- * 返回码表示调用结果，设备状态见 response；调用失败时输出不作为本次有效结果。
+ * @brief Synchronously sends START STOP UNIT using raw control bytes, without a data stage.
+ * The return code reports API execution. Inspect response for device status; outputs are not valid on failure.
  *
  * @permission ohos.permission.ACCESS_DDK_BLOCKSTORAGE
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_BlockStorage_StartStopUnit(BlockStorage_Device *dev,
     const BlockStorage_StartStopRequest *request, BlockStorage_Response *response);

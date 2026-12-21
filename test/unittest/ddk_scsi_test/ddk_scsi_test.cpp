@@ -13,21 +13,21 @@
  * limitations under the License.
  */
 
-#include <gmock/gmock.h>
-#include <gtest/gtest.h>
-#include <string>
+#include "scsi_peripheral_api.h"
+#include "scsi_peripheral_types.h"
+#include "v2_0/iscsi_peripheral_ddk.h"
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+#include <string>
 #include <unistd.h>
-#include "scsi_peripheral_api.h"
-#include "scsi_peripheral_types.h"
-#include "v1_0/iscsi_peripheral_ddk.h"
 
 using namespace std;
 using namespace testing::ext;
-using namespace OHOS::HDI::Usb::ScsiDdk::V1_0;
+using namespace OHOS::HDI::Usb::ScsiDdk::V2_0;
 
 void SetDdk(OHOS::sptr<IScsiPeripheralDdk>&);
 ScsiPeripheral_Device *NewScsiPeripheralDevice();

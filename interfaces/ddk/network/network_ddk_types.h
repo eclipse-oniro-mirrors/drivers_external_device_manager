@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -17,17 +17,17 @@
  * @addtogroup NetworkDDK
  * @{
  *
- * @brief 定义 CDC-ECM、CDC-NCM 和 RNDIS 使用的 USB 网络 DDK 类型。
- * @since 16
+ * @brief Defines USB network DDK types for CDC-ECM, CDC-NCM, and RNDIS.
+ * @since 26.1.0
  */
 
 /**
  * @file network_ddk_types.h
- * @brief 定义协议、能力、过滤、设备信息、统计、错误和应用回调类型。
+ * @brief Defines protocol, capability, filter, identity, statistics, error, and callback types.
  * @kit DriverDevelopmentKit
  * @library libnetwork_ddk.z.so
  * @syscap SystemCapability.Driver.Network.Extension
- * @since 16
+ * @since 26.1.0
  */
 
 #ifndef NETWORK_DDK_TYPES_H
@@ -41,49 +41,49 @@ extern "C" {
 #endif
 
 /**
- * @brief 定义 Network DDK 公开错误码。
- * @since 16
+ * @brief Defines public Network DDK error codes.
+ * @since 26.1.0
  */
 typedef enum {
-    /** @error 操作成功。 */
+    /** @error The operation succeeded. */
     OH_NETWORK_DDK_SUCCESS = 0,
-    /** @error 没有访问权限。 */
+    /** @error Permission denied. */
     OH_NETWORK_DDK_NO_PERM = 31900014,
-    /** @error 参数不合法。 */
+    /** @error Invalid arguments. */
     OH_NETWORK_DDK_INVALID_PARAMETER = 401,
-    /** @error 模块初始化失败或尚未初始化。 */
+    /** @error Module initialization failed or has not been performed. */
     OH_NETWORK_DDK_INIT_ERROR = 31900001,
-    /** @error 操作类别不合法。 */
+    /** @error Invalid operation category. */
     OH_NETWORK_DDK_INVALID_OPERATION = 31900002,
-    /** @error 设备输入输出失败。 */
+    /** @error Device I/O failed. */
     OH_NETWORK_DDK_IO_ERROR = 31900003,
-    /** @error 传输超时。 */
+    /** @error Transfer timed out. */
     OH_NETWORK_DDK_TIMEOUT = 31900004,
-    /** @error 内存分配或使用失败。 */
+    /** @error Memory allocation or use failed. */
     OH_NETWORK_DDK_MEMORY_ERROR = 31900005,
-    /** @error 与 DDK 服务通信失败。 */
+    /** @error Communication with the DDK service failed. */
     OH_NETWORK_DDK_SERVICE_ERROR = 31900006,
-    /** @error 设备或句柄不存在。 */
+    /** @error The device or handle does not exist. */
     OH_NETWORK_DDK_DEVICE_NOT_FOUND = 31900007,
-    /** @error 设备或操作不受支持。 */
+    /** @error The device or operation is not supported. */
     OH_NETWORK_DDK_NOT_SUPPORTED = 31900008,
-    /** @error USB 设备通信断开。 */
+    /** @error USB device communication disconnected. */
     OH_NETWORK_DDK_DISCONNECTED = 31900009,
-    /** @error 以太网链路断开。 */
+    /** @error Ethernet link is down. */
     OH_NETWORK_DDK_LINK_DOWN = 31900010,
-    /** @error 设备已关闭或尚未启动。 */
+    /** @error The device is closed or has not been started. */
     OH_NETWORK_DDK_DEVICE_CLOSED = 31900011,
-    /** @error 协议准备或消息结构错误。 */
+    /** @error Protocol preparation failed or a message is malformed. */
     OH_NETWORK_DDK_PROTOCOL_ERROR = 31900012,
-    /** @error 设备、订阅或发送容量已占用。 */
+    /** @error Device, subscription, or transmit capacity is occupied. */
     OH_NETWORK_DDK_DEVICE_BUSY = 31900013,
 } NetworkDdkErrCode;
 
 /**
- * @brief USB 网络协议类型，在 Open 期间识别。
+ * @brief USB network protocol identified during Open.
  *
- * CDC-ECM 为以太网控制模型，CDC-NCM 为支持 NTB 的网络控制模型；
- * RNDIS 为远程 NDIS 协议，枚举值表示 Open 识别的网络功能。
+ * CDC-ECM is the Ethernet Control Model; CDC-NCM is the Network Control Model with NTB support.
+ * RNDIS is Remote NDIS. Values identify the network function discovered by Open.
  */
 typedef enum {
     NETWORK_PROTO_CDC_ECM = 0,
@@ -93,154 +93,154 @@ typedef enum {
 } Network_Protocol;
 
 
-/** 设备工作 MAC 地址设置能力。 */
+/** Supports setting the device's working MAC address. */
 #define NETWORK_CAP_SET_MAC_ADDR (1U << 0)
 
-/** 支持组播地址表配置，ECM/NCM 对应 SET_ETHERNET_MULTICAST_FILTERS。 */
+/** Supports multicast address tables; ECM/NCM use SET_ETHERNET_MULTICAST_FILTERS. */
 #define NETWORK_CAP_MULTICAST_FILTER (1U << 1)
 
-/** 支持包过滤配置，ECM/NCM 对应 SET_ETHERNET_PACKET_FILTER。 */
+/** Supports packet filters; ECM/NCM use SET_ETHERNET_PACKET_FILTER. */
 #define NETWORK_CAP_PACKET_FILTER (1U << 2)
 
-/** 支持服务端软件统计。 */
+/** Supports service software statistics. */
 #define NETWORK_CAP_STATS (1U << 3)
 
-/** NTB32 扩展能力编码；当前 NCM 使用 NTB16。 */
+/** NTB32 extension capability code; current NCM uses NTB16. */
 #define NETWORK_CAP_NCM_NTB32 (1U << 4)
 
-/** 预留的 MTU 设置能力编码。 */
+/** Reserved MTU-setting capability code. */
 #define NETWORK_CAP_SET_MTU (1U << 6)
 
 
-/** 混杂模式，接收各种目的 MAC 地址的帧。 */
+/** Promiscuous mode accepts all destination MAC addresses. */
 #define NETWORK_FILTER_PROMISCUOUS 0x0001
 
-/** 接收全部组播帧。 */
+/** Accepts all multicast frames. */
 #define NETWORK_FILTER_ALL_MULTICAST 0x0002
 
-/** 接收目的地址为设备当前 MAC 的单播帧。 */
+/** Accepts unicast frames addressed to the device's current MAC. */
 #define NETWORK_FILTER_DIRECTED 0x0004
 
-/** 接收广播帧。 */
+/** Accepts broadcast frames. */
 #define NETWORK_FILTER_BROADCAST 0x0008
 
-/** 按组播地址表选择接收的组播帧。 */
+/** Accepts multicast frames selected by the multicast address table. */
 #define NETWORK_FILTER_MULTICAST 0x0010
 
 
 /**
- * @brief 不透明设备句柄，由 OH_Network_Open 创建、OH_Network_Close 释放。
- * 句柄由客户端实现分配和释放，应用通过公开接口使用。
+ * @brief Opaque handle created by OH_Network_Open and released by OH_Network_Close.
+ * The client allocates and releases the handle. Applications access it through public APIs.
  */
 typedef struct Network_Device Network_Device;
 
 
 /**
- * @brief 本次设备身份及当前已确认属性的快照。
- * Open 后有效，成功 SetMacAddr 更新 MAC，其他已确定属性保持。
- * NCM 重配置失败后须重新打开才能再次取得有效聚合快照。
+ * @brief Snapshot of device identity and currently confirmed properties.
+ * Valid after Open. Successful SetMacAddr updates the MAC; other confirmed properties are retained.
+ * Reopen after failed NCM reconfiguration to obtain a valid combined snapshot again.
  */
 typedef struct {
-    uint16_t vid;              /**< USB 厂商编号。 */
-    uint16_t pid;              /**< USB 产品编号。 */
-    uint8_t mac[6];            /**< 当前已确认的设备工作 MAC。 */
-    uint8_t controlInterface;  /**< 控制接口号。 */
-    uint8_t dataInterface;     /**< 数据接口号。 */
-    uint32_t maxFrameSize;     /**< 完整以太网帧上限，包含基础头、不含 FCS，单位为字节。 */
-    uint32_t maxSegmentSize;   /**< 基础无 VLAN 封装下的 MTU，单位为字节。 */
-    Network_Protocol protocol; /**< Open 识别的协议类型。 */
-    uint32_t capabilities;     /**< NETWORK_CAP_* 能力位图。 */
+    uint16_t vid;              /**< USB vendor ID. */
+    uint16_t pid;              /**< USB product ID. */
+    uint8_t mac[6];            /**< Currently confirmed working MAC address. */
+    uint8_t controlInterface;  /**< Control interface number. */
+    uint8_t dataInterface;     /**< Data interface number. */
+    uint32_t maxFrameSize;     /**< Maximum complete Ethernet frame size in bytes, including base header and excluding FCS. */
+    uint32_t maxSegmentSize;   /**< MTU in bytes for base Ethernet encapsulation without VLAN. */
+    Network_Protocol protocol; /**< Protocol identified by Open. */
+    uint32_t capabilities;     /**< NETWORK_CAP_* capability bitmap. */
 } NetworkDeviceInfo;
 
 
 /**
- * @brief 设备报告的以太网连接状态，与 USB 设备是否在线分别表达。
+ * @brief Device-reported Ethernet link state, separate from USB device presence.
  */
 typedef enum {
-    NETWORK_LINK_DOWN = 0,    /**< 设备已报告链路断开。 */
-    NETWORK_LINK_UNKNOWN = 2, /**< 当前没有可确认的连接状态。 */
-    NETWORK_LINK_UP = 1,      /**< 设备已报告链路连接。 */
+    NETWORK_LINK_DOWN = 0,    /**< The device reported link down. */
+    NETWORK_LINK_UNKNOWN = 2, /**< No confirmed link state is currently available. */
+    NETWORK_LINK_UP = 1,      /**< The device reported link up. */
 } Network_LinkState;
 
 
 /**
- * @brief 流量、错误和丢弃计数，在 Open 成功后可查询。
- * ECM/NCM/RNDIS 按一次 Open 累计，跨 Start/Stop 保留计数。
- * NCM/RNDIS 按实际 USB 完成的以太网帧累计发送成功计数。
+ * @brief Traffic, error, and drop counters available after successful Open.
+ * Accumulated for one Open session and retained across Start/Stop.
+ * NCM/RNDIS count successful transmission after USB completes the Ethernet frames.
  */
 typedef struct {
-    uint64_t rxBytes;   /**< 累计接收帧字节数，包含以太网头。 */
-    uint64_t txBytes;   /**< 累计实际发送的原始以太网帧字节数。 */
-    uint64_t rxPackets; /**< 累计接收帧数。 */
-    uint64_t txPackets; /**< 累计实际发送完成的帧数。 */
-    uint64_t rxErrors;  /**< USB 接收、分配及基础帧头长度错误次数。 */
-    uint64_t txErrors;  /**< 实际 USB 发送失败、超时或短写次数。 */
-    uint64_t rxDropped; /**< 接收等待队列满时丢弃的新帧数。 */
-    uint64_t txDropped; /**< 异步发送已接受后舍弃的帧数；同步 ECM 为 0。 */
+    uint64_t rxBytes;   /**< Received frame bytes, including Ethernet headers. */
+    uint64_t txBytes;   /**< Original Ethernet frame bytes actually transmitted. */
+    uint64_t rxPackets; /**< Received frame count. */
+    uint64_t txPackets; /**< Frame count whose transmission actually completed. */
+    uint64_t rxErrors;  /**< USB reception, allocation, and minimum frame-header-length errors. */
+    uint64_t txErrors;  /**< Actual USB transmit failures, timeouts, or short writes. */
+    uint64_t rxDropped; /**< New frames dropped because the receive queue was full. */
+    uint64_t txDropped; /**< Accepted asynchronous frames later discarded; zero for synchronous ECM. */
 } NetworkStats;
 
 
 /**
- * @brief 最近一次已记录错误的诊断，保留至下一次记录覆盖。
+ * @brief Most recently recorded error diagnostics, retained until overwritten.
  */
 typedef struct {
-    int32_t errorCode;         /**< 公开错误码 OH_NETWORK_DDK_*。 */
-    int32_t nativeError;       /**< 相应操作记录的原始错误值；USB 传输路径保留 errno。 */
-    char description[256];     /**< 可读错误诊断文本。 */
-    Network_Protocol protocol; /**< 发生错误时的协议。 */
-    uint8_t reserved[64];      /**< 保留扩展字段。 */
+    int32_t errorCode;         /**< Public OH_NETWORK_DDK_* error code. */
+    int32_t nativeError;       /**< Original error for the operation, including errno on USB transfer paths. */
+    char description[256];     /**< Human-readable error diagnostics. */
+    Network_Protocol protocol; /**< Protocol in use when the error occurred. */
+    uint8_t reserved[64];      /**< Reserved extension fields. */
 } NetworkErrorDetail;
 
 
-/** 已注册的接收线程发生终止错误时通知应用，应用在其他线程显式注销。 */
+/** Reports terminal receive-thread errors; applications explicitly unregister from another thread. */
 typedef void (*NetworkErrorCallback)(void* ctx, int32_t errorCode);
 
 /**
- * @brief 完整以太网帧接收回调。
+ * @brief Complete Ethernet frame receive callback.
  *
- * 在客户端接收线程执行，数据仅在本次调用有效；需保留时自行复制。
- * ECM/NCM 的 USB 接收与应用交付分离。
- * @param ctx 注册时提供的应用上下文。
- * @param data 完整帧，含目的 MAC、源 MAC、EtherType 和载荷。
- * @param length 含以太网头、不含 FCS 的帧长，单位为字节。
+ * Runs on the client receive thread. Data is valid only during this invocation; copy it if needed later.
+ * ECM/NCM separate USB reception from application delivery.
+ * @param ctx Application context supplied at registration.
+ * @param data Complete frame containing destination MAC, source MAC, EtherType, and payload.
+ * @param length Frame length in bytes, including Ethernet header and excluding FCS.
  */
 typedef void (*NetworkRxCallback)(void* ctx, const uint8_t* data, uint32_t length);
 
-/** 设备通知监听状态，独立于主机帧收发的 Start/Stop。 */
+/** Device notification monitoring state, independent of host frame Start/Stop. */
 typedef enum {
-    // 设备通知监听仍有效，连接结论可能尚未知。
+    // Notification monitoring remains active; the link state may still be unknown.
     NETWORK_LINK_MONITOR_RUNNING = 0,
-    // 本次监听已失效，当前没有自动重建。
+    // This monitoring session has failed; no automatic rebuild is performed.
     NETWORK_LINK_MONITOR_FAILED = 1,
 } Network_LinkMonitorState;
 
 typedef struct {
-    // 设备连接结论，与监听是否运行分别表达。
+    // Device link state, separate from monitoring activity.
     Network_LinkState linkState;
-    // 取得连接结论所依赖的通知监听状态。
+    // Notification monitoring state used to obtain the link state.
     Network_LinkMonitorState monitorState;
 } Network_LinkStateInfo;
 
 typedef enum {
-    // 初始状态或最新待交付的连接状态变化。
+    // Initial state or the latest pending link-state change.
     NETWORK_LINK_EVENT_STATE = 0,
-    // 监听终结故障，优先于尚未开始的普通状态交付。
+    // Terminal monitoring failure, delivered before ordinary state updates not yet started.
     NETWORK_LINK_EVENT_MONITOR_FAILED = 1,
 } Network_LinkEventType;
 
 /**
- * @brief 应用链路订阅回调，交付初始状态、最新待交付变化或终结监听故障。
- * 快照在本次调用内有效，需延后使用时复制所需字段。
- * @param ctx 注册时提供的应用上下文。
- * @param eventType 状态事件或监听故障事件。
- * @param info 连接与监听的只读组合快照。
+ * @brief Application link callback reporting initial state, latest pending change, or terminal monitoring failure.
+ * The snapshot is valid only during this invocation. Copy fields needed later.
+ * @param ctx Application context supplied at registration.
+ * @param eventType State-update or monitoring-failure event.
+ * @param info Read-only combined link and monitoring snapshot.
  */
 typedef void (*NetworkLinkCallback)(void* ctx, Network_LinkEventType eventType, const Network_LinkStateInfo* info);
 
 typedef enum {
-    // 整 USB 包长边界时按协议布局补零字节，默认使用此方式。
+    // Adds protocol-defined zero-byte padding at an exact USB packet boundary; the default mode.
     NETWORK_TX_TERMINATION_PADDING = 0,
-    // 以零长度 USB 包表达发送结束。
+    // Uses a zero-length USB packet to terminate transmission.
     NETWORK_TX_TERMINATION_ZLP = 1,
 } Network_TxTerminationMode;
 
@@ -249,4 +249,4 @@ typedef enum {
 }
 #endif
 
-#endif // NETWORK_DDK_TYPES_H 头文件保护
+#endif // NETWORK_DDK_TYPES_H

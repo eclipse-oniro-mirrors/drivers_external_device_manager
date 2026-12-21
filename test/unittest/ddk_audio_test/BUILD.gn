@@ -32,7 +32,10 @@ config("audio_ddk_coverage") {
 
 ohos_unittest("ddk_audio_test") {
   module_out_path = module_output_path
-  defines = [ "ENABLE_EXTERNAL_DEVICE_DDK_SERVICE" ]
+  defines = [
+    "AUDIO_DDK_PCM_TRACE",
+    "ENABLE_EXTERNAL_DEVICE_DDK_SERVICE",
+  ]
   sources = [ "ddk_audio_test.cpp" ]
   include_dirs = [
     "${ext_mgr_path}/interfaces/ddk/audio",

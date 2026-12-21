@@ -26,8 +26,8 @@ ohos_unittest("ddk_scsi_test") {
 
   external_deps = [
     "c_utils:utils",
-    "drivers_interface_usb:libscsi_ddk_proxy_1.0",
-    "drivers_interface_usb:libscsi_ddk_stub_1.0",
+    "drivers_interface_usb:libscsi_ddk_proxy_2.0",
+    "drivers_interface_usb:libscsi_ddk_stub_2.0",
     "googletest:gmock_main",
     "googletest:gtest_main",
     "hilog:libhilog",
@@ -44,7 +44,14 @@ if (is_emulator) {
       "ddk_scsi_emulator_test.cpp",
       "${ext_mgr_path}/frameworks/ddk/scsi/scsi_ddk_api.cpp",
     ]
-    include_dirs = [ "${ext_mgr_path}/interfaces/ddk/scsi/" ]
-    external_deps = [ "googletest:gtest_main" ]
+    defines = external_device_defines
+    include_dirs = [
+      "${utils_path}/include/",
+      "${ext_mgr_path}/interfaces/ddk/scsi/",
+    ]
+    external_deps = [
+      "googletest:gtest_main",
+      "hilog:libhilog",
+    ]
   }
 }

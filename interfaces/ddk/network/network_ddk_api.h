@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -17,20 +17,20 @@
  * @addtogroup NetworkDDK
  * @{
  *
- * @brief 提供 USB 网络设备的 DDK 接口，支持 CDC-ECM、CDC-NCM 和 RNDIS。
+ * @brief Provides USB network DDK interfaces for CDC-ECM, CDC-NCM, and RNDIS.
  *
- * 应用按完整以太网帧使用接口。ECM/NCM 在 Open 完成协议准备，Start/Stop 控制主机收发。
- * DDK 负责 USB 接口协议及资源管理，IP 协议栈、DHCP 和应用业务由上层负责。
- * @since 16
+ * Applications exchange complete Ethernet frames. Open prepares ECM/NCM protocols; Start/Stop control host transfers.
+ * The DDK manages USB protocols and resources. Upper layers provide IP, DHCP, and application logic.
+ * @since 26.1.0
  */
 
 /**
  * @file network_ddk_api.h
- * @brief 声明 USB 网络 DDK 的公开接口。
+ * @brief Declares public USB network DDK interfaces.
  * @kit DriverDevelopmentKit
  * @library libnetwork_ddk.z.so
  * @syscap SystemCapability.Driver.Network.Extension
- * @since 16
+ * @since 26.1.0
  */
 
 #ifndef NETWORK_DDK_API_H
@@ -42,364 +42,368 @@
 extern "C" {
 #endif
 
-
 /**
- * @brief 初始化 Network DDK 的服务连接。
+ * @brief Initializes the Network DDK service connection.
  *
- * 建立服务代理和死亡监听，供后续设备访问使用。
- * 使用其他接口前先成功调用本接口。
+ * Creates a service proxy and death recipient for subsequent device access.
+ * This function must succeed before calling other interfaces.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_INIT_ERROR} 表示初始化失败。
- * @since 16
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_INIT_ERROR} Initialization failed.
+ * @since 26.1.0
  */
 int32_t OH_Network_Init(void);
 
 /**
- * @brief 释放当前模块与 DDK 服务的连接。
+ * @brief Releases the current DDK service connection.
  *
- * 应用先结束业务、显式注销已登记回调并关闭设备，再释放模块连接。
+ * Finish application work, explicitly unregister callbacks, and close devices before releasing the connection.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_INIT_ERROR} 表示模块尚未初始化。
- * @since 16
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_INIT_ERROR} The module has not been initialized.
+ * @since 26.1.0
  */
 int32_t OH_Network_Release(void);
 
 /**
- * @brief 按设备标识打开 USB 网络设备。
+ * @brief Opens a USB network device by its identifier.
  *
- * 识别当前活动配置、解析功能与端点，并取得本次设备访问资源。
- * ECM/NCM 完成协议准备并激活所选数据备用设置；存在通知能力时建立设备监听。
- * NCM 使用无 CRC 的 NTB16 并准备发送资源，主机数据通路初始为停止态。
- * RNDIS 完成正式初始化、当前地址和容量查询；成功后仍需 Start 才能收发。
+ * Identifies the active configuration, parses functions and endpoints, and obtains device access resources.
+ * ECM/NCM prepare the protocol and activate the data alternate setting; device monitoring starts when supported.
+ * NCM uses NTB16 without CRC and prepares transmit resources. The host data path is initially stopped.
+ * RNDIS initializes the protocol and queries its current address and capacities. Call Start to enable transfers.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param deviceId 高 32 位为 USB 总线号，低 32 位为设备地址。驱动扩展从绑定参数取得总线设备号后转换一次。
- * @param dev 输出设备句柄，应用须通过 OH_Network_Close 释放。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示输出指针为空或设备不存在；
- *         {@link OH_NETWORK_DDK_INIT_ERROR} 表示模块未初始化；
- *         {@link OH_NETWORK_DDK_DEVICE_BUSY} 表示设备已占用；
- *         {@link OH_NETWORK_DDK_IO_ERROR} 表示设备访问失败；
- *         {@link OH_NETWORK_DDK_MEMORY_ERROR} 表示内存分配失败。
- * @since 16
+ * @param deviceId USB bus number in the upper 32 bits and device address in the lower 32 bits. Convert the driver-extension binding ID once.
+ * @param dev Output device handle; release it using OH_Network_Close.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} The output pointer is null or the device does not exist.
+ *         {@link OH_NETWORK_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link OH_NETWORK_DDK_DEVICE_BUSY} The device is occupied.
+ *         {@link OH_NETWORK_DDK_IO_ERROR} Device access failed.
+ *         {@link OH_NETWORK_DDK_MEMORY_ERROR} Memory allocation failed.
+ * @since 26.1.0
  */
 int32_t OH_Network_Open(uint64_t deviceId, Network_Device** dev);
 
 /**
- * @brief 关闭设备并释放本次打开持有的资源。
+ * @brief Closes the device and releases resources held by this Open session.
  *
- * 应用先完成在途业务，并显式注销已登记的接收与链路回调。
- * 关闭内部设备通知、释放接口及文件描述符；未完成回收时保留句柄供再次关闭。
- * 设备资源回收成功后将 *dev 置空。
+ * Finish pending operations and explicitly unregister receive and link callbacks first.
+ * Stops device notifications and releases interfaces and descriptors; retains the handle for retry if cleanup is incomplete.
+ * Clears *dev after device resources have been reclaimed successfully.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄指针，dev 和 *dev 均须非空。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示句柄指针无效。
- * @since 16
+ * @param dev Address of the device handle; dev and *dev must both be non-null.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} The handle pointer is invalid.
+ * @since 26.1.0
  */
 int32_t OH_Network_Close(Network_Device** dev);
 
 /**
- * @brief 启动主机侧网络数据收发。
+ * @brief Starts host network data transmission and reception.
  *
- * ECM/NCM/RNDIS 的协议准备均在 Open 完成，Start 启用主机收发。
- * 设备通知监听独立于 Start/Stop，业务包过滤由应用主动配置。
+ * Open prepares ECM/NCM/RNDIS protocols; Start enables host transfers.
+ * Device notification monitoring is independent of Start/Stop. Applications explicitly configure packet filters.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 已打开的设备句柄。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示句柄为空；
- *         {@link OH_NETWORK_DDK_DEVICE_CLOSED} 表示设备未打开；
- *         {@link OH_NETWORK_DDK_PROTOCOL_ERROR} 表示协议准备失败；
- *         {@link OH_NETWORK_DDK_IO_ERROR} 表示 USB 操作失败。
- * @since 16
+ * @param dev Opened device handle.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} The handle is null.
+ *         {@link OH_NETWORK_DDK_DEVICE_CLOSED} The device is not open.
+ *         {@link OH_NETWORK_DDK_PROTOCOL_ERROR} Protocol preparation failed.
+ *         {@link OH_NETWORK_DDK_IO_ERROR} USB operation failed.
+ * @since 26.1.0
  */
 int32_t OH_Network_Start(Network_Device* dev);
 
 /**
- * @brief 停止主机数据收发并保留设备句柄。
+ * @brief Stops host data transfers while retaining the device handle.
  *
- * ECM/NCM/RNDIS 等待当前接收与交付完成，清空待交付帧并休眠工作线程。
- * NCM 拒绝新发送、舍弃尚未提交的帧，并等待当前有限时长的 USB 写入结束。
- * ECM/NCM/RNDIS 保留回调注册、数据备用设置、统计和设备通知，随后可再次 Start。
- * RNDIS 取消在途发送并等待 USB 最终归还；回收未完成时保留停止中状态供再次收尾。
+ * ECM/NCM/RNDIS wait for current reception and delivery, clear queued frames, and suspend the worker thread.
+ * NCM rejects new sends, discards frames not yet submitted, and waits for the current bounded USB write.
+ * Retains callback registration, data alternate setting, statistics, and device notifications for a subsequent Start.
+ * RNDIS cancels pending sends and waits for USB completion; incomplete cleanup retains the stopping state for retry.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示句柄为空。
- * @since 16
+ * @param dev Device handle.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} The handle is null.
+ * @since 26.1.0
  */
 int32_t OH_Network_Stop(Network_Device* dev);
 
 /**
- * @brief 获取 Open 识别的设备协议。
+ * @brief Retrieves the protocol identified by Open.
  *
- * 返回当前活动配置中识别的协议类型。
+ * Returns the network protocol identified in the active configuration.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param protocol 输出协议类型。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 protocol 为空。
- * @since 16
+ * @param dev Device handle.
+ * @param protocol Output protocol type.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or protocol is null.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetProtocol(Network_Device* dev, Network_Protocol* protocol);
 
 /**
- * @brief 获取设备身份及当前已确认属性的聚合快照。
+ * @brief Retrieves device identity and currently confirmed properties.
  *
- * 包含 VID/PID、MAC、接口号、最大帧长、MTU、协议和能力位图。
- * 成功修改 NCM MAC 后同步更新地址；设备重配置失败后返回错误。
+ * Includes VID/PID, MAC, interfaces, maximum frame size, MTU, protocol, and capability flags.
+ * A successful NCM MAC change updates the address. Failed device reconfiguration causes this query to fail.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param info 输出设备信息。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 info 为空。
- * @since 16
+ * @param dev Device handle.
+ * @param info Output device information.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or info is null.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetDeviceInfo(Network_Device* dev, NetworkDeviceInfo* info);
 
 /**
- * @brief 获取设备及当前实现支持的能力位图。
+ * @brief Retrieves capabilities supported by the device and current implementation.
  *
- * 返回 NETWORK_CAP_* 标志；应用调用可选功能前先检查对应能力。
+ * Returns NETWORK_CAP_* flags. Check the corresponding flag before using an optional operation.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param capFlags 输出能力位图。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 capFlags 为空。
- * @since 16
+ * @param dev Device handle.
+ * @param capFlags Output capability bitmap.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or capFlags is null.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetCapabilities(Network_Device* dev, uint32_t* capFlags);
 
 /**
- * @brief 获取设备当前已确认的 MAC 地址。
+ * @brief Retrieves the device's currently confirmed MAC address.
  *
- * ECM 返回 iMACAddress 指定的 USB 字符串解析结果。
- * NCM 返回最近确认的工作地址，成功 SetMacAddr 后更新。
- * NCM 重配置失败后须重新打开才可再次获取，其他协议保持各自地址来源。
+ * ECM decodes the USB string referenced by iMACAddress.
+ * NCM returns its most recently confirmed working address, updated after successful SetMacAddr.
+ * Reopen NCM after failed reconfiguration. Other protocols retain their respective address sources.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param mac 输出 6 字节 MAC 地址。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 mac 为空。
- * @since 16
+ * @param dev Device handle.
+ * @param mac Output six-byte MAC address.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or mac is null.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetMacAddr(Network_Device* dev, uint8_t mac[6]);
 
 /**
- * @brief 设置设备工作 MAC 地址。
+ * @brief Sets the device's working MAC address.
  *
- * NCM 在描述符声明地址设置能力且数据通路已停止时执行重配置；ECM 返回 NOT_SUPPORTED。
- * NCM 进入数据 alt 0，恢复本次 NTB/帧长约定、设置地址，再恢复传输备用设置才返回成功。
- * 本接口设置本次工作地址；应用重新配置所需过滤规则后主动 Start，原回调注册保留。
- * 设备重配置开始后失败，须显式注销、关闭并重新打开；地址及设备快照查询会失败，
- * GetMtu 保留原 Open 约定供诊断使用。
+ * NCM requires descriptor-declared address-setting capability and a stopped data path. ECM returns NOT_SUPPORTED.
+ * NCM selects data alt 0, restores NTB/frame-size agreements, sets the address, then restores the transfer setting.
+ * Sets the working address for this session. Reconfigure packet filters and explicitly Start; callbacks remain registered.
+ * If reconfiguration fails after starting, explicitly unregister, close, and reopen; address and device snapshot queries fail.
+ * GetMtu retains the original Open agreement for diagnostics.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param mac 输入 6 字节 MAC 地址。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 mac 为空；
- *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} 表示设备不支持地址设置。
- * @since 16
+ * @param dev Device handle.
+ * @param mac Input six-byte MAC address.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or mac is null.
+ *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} The device does not support address setting.
+ * @since 26.1.0
  */
 int32_t OH_Network_SetMacAddr(Network_Device* dev, const uint8_t mac[6]);
 
 /**
- * @brief 获取本次打开使用的 MTU，单位为字节。
+ * @brief Retrieves the session MTU in bytes.
  *
- * ECM/NCM 按已确认的完整帧长减去 14 字节基础以太网头计算。
- * NCM 有相应能力时在 Open 查询最大数据报长度；RNDIS 返回按设备 MTU 和发送容量确定的工作值。
- * ECM/NCM 重配置失败后，该值保留用于诊断，设备收发通过重新打开恢复。
+ * For ECM/NCM, subtracts the 14-byte base Ethernet header from the confirmed complete frame size.
+ * NCM queries maximum datagram size at Open when supported. RNDIS derives its working value from device MTU and transmit capacity.
+ * Retains this value for diagnostics after failed ECM/NCM reconfiguration; reopen to restore transfers.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param mtu 输出本次 MTU。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 mtu 为空。
- * @since 16
+ * @param dev Device handle.
+ * @param mtu Output session MTU.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or mtu is null.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetMtu(Network_Device* dev, uint32_t* mtu);
 
 /**
- * @brief 读取当前连接状态和设备通知监听状态。
+ * @brief Reads current link and device-notification monitoring states.
  *
- * 本接口获取状态快照；持续推送通过 RegisterLinkCallback 订阅。
+ * Retrieves a snapshot. Subscribe using RegisterLinkCallback for continuing updates.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param info 输出组合状态，UNKNOWN 和 FAILED 均可作为查询成功的数据返回。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示查询成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 info 为空；
- *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} 表示 ECM 没有通知端点。
- * @since 16
+ * @param dev Device handle.
+ * @param info Output combined state. UNKNOWN and FAILED are valid data in a successful query.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The query succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or info is null.
+ *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} The ECM device has no notification endpoint.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetLinkState(Network_Device* dev, Network_LinkStateInfo* info);
 
 /**
- * @brief 注册或显式注销应用链路状态回调。
+ * @brief Registers or explicitly unregisters a link-state callback.
  *
- * ECM/NCM/RNDIS 交付初始快照、最新待交付变化或终结监听故障；重复注册返回 DEVICE_BUSY。
- * 两个回调同时为空表示注销，注销等待正在执行的交付完成，底层设备通知继续运行。
- * 订阅独立于 Start/Stop，正常 Close 前由应用显式注销。
- * 注册前准备好上下文，回调可能早于注册接口返回。回调外执行停止、注销和关闭。
- * 注销等待本地线程退出，远端结果未确认时再次注销。注册结果未确认也需显式注销。
+ * Delivers the initial snapshot, latest pending change, or terminal monitoring failure. Repeated registration returns DEVICE_BUSY.
+ * Two null callbacks unregister and wait for active delivery; underlying device notification monitoring continues.
+ * The subscription is independent of Start/Stop. Explicitly unregister before normal Close.
+ * Prepare the context before registration; callbacks may run before registration returns. Stop, unregister, and close outside callbacks.
+ * Unregistration waits for the local thread. Retry if the remote result is uncertain, including an uncertain registration result.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param callback 链路状态回调，和错误回调同时为空时注销。
- * @param errorCallback 订阅终止错误回调，使用同一应用上下文。
- * @return {@link OH_NETWORK_DDK_INVALID_PARAMETER} 表示只有一个回调为空。
- * @param ctx 原样传给回调的应用上下文。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 为空。
- * @since 16
+ * @param dev Device handle.
+ * @param callback Link callback; NULL together with errorCallback to unregister.
+ * @param errorCallback Terminal subscription-error callback using the same context.
+ * @return {@link OH_NETWORK_DDK_INVALID_PARAMETER} Exactly one callback is null.
+ * @param ctx Application context passed unchanged to callbacks.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev is null.
+ *         {@link OH_NETWORK_DDK_MEMORY_ERROR} Explicit allocation or worker creation failed due to insufficient memory.
+ *         {@link OH_NETWORK_DDK_IO_ERROR} The local worker thread could not be created.
+ * @since 26.1.0
  */
 int32_t OH_Network_RegisterLinkCallback(Network_Device* dev,
                                         NetworkLinkCallback callback,
                                         NetworkErrorCallback errorCallback,
                                         void* ctx);
 
-
 /**
- * @brief 设置以太网包过滤位图。
+ * @brief Sets Ethernet packet-filter flags.
  *
- * ECM/NCM/RNDIS 在 Open 后及运行中均可配置，服务使用应用提供的过滤位图。
- * ECM/NCM 使用支持的 SET_ETHERNET_PACKET_FILTER，RNDIS 映射到
- * OID_GEN_CURRENT_PACKET_FILTER；NCM 须声明相应能力。
- * 位图与组播地址表共同表达应用需要的接收范围。
+ * ECM/NCM/RNDIS accept the application's filter bitmap after Open and while running.
+ * ECM/NCM use SET_ETHERNET_PACKET_FILTER when supported; RNDIS maps the flags to
+ * OID_GEN_CURRENT_PACKET_FILTER. NCM must declare the corresponding capability.
+ * The bitmap and multicast address table jointly define the desired receive scope.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param filterBitmap NETWORK_FILTER_* 标志的组合。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 为空；
- *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} 表示不支持包过滤；
- *         {@link OH_NETWORK_DDK_IO_ERROR} 表示 USB 控制传输失败。
- * @since 16
+ * @param dev Device handle.
+ * @param filterBitmap Combination of NETWORK_FILTER_* flags.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev is null.
+ *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} Packet filtering is not supported.
+ *         {@link OH_NETWORK_DDK_IO_ERROR} USB control transfer failed.
+ * @since 26.1.0
  */
 int32_t OH_Network_SetPacketFilter(Network_Device* dev, uint16_t filterBitmap);
 
 /**
- * @brief 设置或清空组播 MAC 地址表。
+ * @brief Sets or clears the multicast MAC address table.
  *
- * 仅在声明 NETWORK_CAP_MULTICAST_FILTER 时支持，受设备及接口列表容量约束。
- * ECM/NCM 使用 CDC 组播请求，RNDIS 使用相应组播 OID。
+ * Requires NETWORK_CAP_MULTICAST_FILTER and is limited by device and interface list capacities.
+ * ECM/NCM use the CDC multicast request; RNDIS uses the corresponding multicast OID.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param macList 连续的 6 字节地址数组；count 为 0 时允许为空并清空列表。
- * @param count 地址条目数。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 为空；
- *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} 表示不支持组播过滤；
- *         {@link OH_NETWORK_DDK_INVALID_PARAMETER} 表示非空列表长度与指针不合法。
- * @since 16
+ * @param dev Device handle.
+ * @param macList Contiguous six-byte addresses; may be NULL when count is zero to clear the table.
+ * @param count Number of address entries.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev is null.
+ *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} Multicast filtering is not supported.
+ *         {@link OH_NETWORK_DDK_INVALID_PARAMETER} The nonempty list length or pointer is invalid.
+ * @since 26.1.0
  */
 int32_t OH_Network_SetMulticastFilter(Network_Device* dev, const uint8_t (*macList)[6], uint32_t count);
 
 /**
- * @brief 设置本次 ECM/NCM 打开的发送结束模式。
+ * @brief Sets transmit termination mode for the current ECM/NCM session.
  *
- * 未 Start 或 Stop 后设置；默认 PADDING，Stop 保留，Close 结束本次设置。
- * 本地保存的模式供后续 USB 发送结束处理使用；RNDIS 返回 NOT_SUPPORTED。
- * NCM 尾部填充计入 NTB 块长，ZLP 使用独立的零长度 USB 包。
- * @param dev 设备句柄。
- * @param mode 发送结束方式：补零字节或零长度包。
+ * Set before Start or after Stop. Defaults to PADDING; Stop retains the setting and Close ends it.
+ * The local mode controls subsequent USB transmit termination. RNDIS returns NOT_SUPPORTED.
+ * NCM includes tail padding in NTB block length. ZLP uses a separate zero-length USB packet.
+ * @param dev Device handle.
+ * @param mode Transmit termination mode: zero-byte padding or zero-length packet.
  */
 int32_t OH_Network_SetTxTerminationMode(Network_Device* dev, Network_TxTerminationMode mode);
 
 /**
- * @brief 提交一个完整以太网帧。
+ * @brief Submits one complete Ethernet frame.
  *
- * ECM 等待完整 USB 写入及必要结束处理；NCM 复制帧并在接受成功后返回，随后异步聚合发送。
- * NCM 最多保留 256 个等待帧；队列满时返回 DEVICE_BUSY，bytesSent 为 0。
- * RNDIS 按帧封装并异步提交 USB，SUCCESS 表示 USB 已接受请求；名额满时返回 DEVICE_BUSY。
- * NCM/RNDIS 后台发送结果记录在统计和诊断中，对端接收结果由应用确认。
- * 连接快照为 UNKNOWN、DOWN 或监听故障时仍可提交帧，结果遵循对应协议的发送契约。
+ * ECM waits for the complete USB write and termination; NCM copies accepted frames for later asynchronous aggregation.
+ * NCM queues at most 256 frames. A full queue returns DEVICE_BUSY and bytesSent == 0.
+ * RNDIS encapsulates and submits frames asynchronously. SUCCESS means USB accepted the request; a full slot pool returns DEVICE_BUSY.
+ * NCM/RNDIS record background transmit results in statistics and diagnostics. The application confirms peer reception.
+ * Frames may be submitted with UNKNOWN/DOWN link or failed monitoring; the corresponding protocol's send contract applies.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 已 Start 的设备句柄。
- * @param data 完整帧，包含目的 MAC、源 MAC、EtherType 和载荷。
- * @param length ECM/NCM/RNDIS 帧长包含以太网头、不含 FCS，范围为 14 到 maxFrameSize。
- * @param bytesSent ECM 完成或 NCM/RNDIS 接受的原始帧长；失败时为 0。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示按相应发送契约成功；
- *         {@link OH_NETWORK_DDK_INVALID_PARAMETER} 表示数据指针或长度不合法；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 为空；
- *         {@link OH_NETWORK_DDK_DEVICE_CLOSED} 表示未启动；
- *         {@link OH_NETWORK_DDK_IO_ERROR} 表示 USB 失败或写入、结束处理不完整。
- * @since 16
+ * @param dev Device handle successfully started using Start.
+ * @param data Complete frame containing destination MAC, source MAC, EtherType, and payload.
+ * @param length Frame length including Ethernet header and excluding FCS, from 14 through maxFrameSize.
+ * @param bytesSent Original frame length completed by ECM or accepted by NCM/RNDIS; zero on failure.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The corresponding protocol's send contract succeeded.
+ *         {@link OH_NETWORK_DDK_INVALID_PARAMETER} Invalid data pointer or length.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev is null.
+ *         {@link OH_NETWORK_DDK_DEVICE_CLOSED} The device has not been started.
+ *         {@link OH_NETWORK_DDK_IO_ERROR} USB failed or write/termination was incomplete.
+ * @since 26.1.0
  */
 int32_t OH_Network_Send(Network_Device* dev, const uint8_t* data, uint32_t length, uint32_t* bytesSent);
 
 /**
- * @brief 注册或显式注销完整以太网帧接收回调。
+ * @brief Registers or explicitly unregisters a complete Ethernet frame receive callback.
  *
- * ECM/NCM/RNDIS 注册时建立服务端 USB 读取及客户端交付线程，最多保留 256 个等待帧。
- * 队列满时丢弃新帧并累计 rxDropped；Stop 休眠工作线程并保留注册。
- * 回调在客户端接收线程执行，数据只在本次回调有效，需要保留时须复制。
- * NCM 按 NTB 索引提取完整帧；RNDIS 按消息长度顺序提取帧，再逐帧交付。
- * 双空回调显式注销并等待在途回调返回；非空重复注册被拒绝，更换前先注销。
- * 注册前准备好上下文，回调可能早于注册接口返回。回调外执行停止、注销和关闭。
- * 注销等待本地线程退出，远端结果未确认时再次注销。注册结果未确认也需显式注销。
+ * Registration prepares service USB reads and a client delivery thread; at most 256 frames are queued.
+ * A full queue drops new frames and increments rxDropped. Stop suspends workers and retains registration.
+ * Callbacks run on the client receive thread. Data is valid only during the callback; copy it if needed later.
+ * NCM extracts complete frames by NTB indexes; RNDIS extracts frames by message lengths, then delivers each frame.
+ * Two null callbacks explicitly unregister and wait for active callbacks. Unregister before replacing an existing callback.
+ * Prepare the context before registration; callbacks may run before registration returns. Stop, unregister, and close outside callbacks.
+ * Unregistration waits for the local thread. Retry if the remote result is uncertain, including an uncertain registration result.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄；ECM/NCM/RNDIS 允许 Open 后、Start 前注册。
- * @param callback 接收函数，和错误回调同时为空时注销。
- * @param errorCallback 订阅终止错误回调，使用同一应用上下文。
- * @return {@link OH_NETWORK_DDK_INVALID_PARAMETER} 表示只有一个回调为空。
- * @param ctx 原样传给回调的应用上下文。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 为空；
- *         {@link OH_NETWORK_DDK_DEVICE_BUSY} 表示已有接收注册。
- * @since 16
+ * @param dev Device handle; registration is allowed after Open and before Start for ECM/NCM/RNDIS.
+ * @param callback Receive callback; NULL together with errorCallback to unregister.
+ * @param errorCallback Terminal subscription-error callback using the same context.
+ * @return {@link OH_NETWORK_DDK_INVALID_PARAMETER} Exactly one callback is null.
+ * @param ctx Application context passed unchanged to callbacks.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev is null.
+ *         {@link OH_NETWORK_DDK_DEVICE_BUSY} A receive callback is already registered.
+ *         {@link OH_NETWORK_DDK_MEMORY_ERROR} Explicit allocation or worker creation failed due to insufficient memory.
+ *         {@link OH_NETWORK_DDK_IO_ERROR} The local worker thread could not be created.
+ * @since 26.1.0
  */
 int32_t OH_Network_RegisterRxCallback(Network_Device* dev,
                                       NetworkRxCallback callback,
                                       NetworkErrorCallback errorCallback,
                                       void* ctx);
 
-
 /**
- * @brief 获取本次打开期间的流量、错误与丢弃统计。
+ * @brief Retrieves traffic, error, and drop statistics for the current Open session.
  *
- * ECM/NCM/RNDIS 返回服务端软件计数，跨 Start、Stop 和注销累计。
+ * Returns service software counters accumulated across Start, Stop, and unregistration.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param stats 输出统计快照。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 stats 为空；
- *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} 表示统计功能未启用。
- * @since 16
+ * @param dev Device handle.
+ * @param stats Output statistics snapshot.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or stats is null.
+ *         {@link OH_NETWORK_DDK_NOT_SUPPORTED} Statistics are not enabled.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetStats(Network_Device* dev, NetworkStats* stats);
 
 /**
- * @brief 获取服务最近记录的错误诊断。
+ * @brief Retrieves the service's most recently recorded error diagnostics.
  *
- * 记录保留至下一次操作错误更新；RNDIS 异步发送完成失败也更新记录。接收与通知故障分别通过统计和状态观察。
- * nativeError 保留相应操作记录的原始错误值，USB 传输记录 errno；本次结果以本次返回值为准。
+ * Retained until another operation records an error. Failed asynchronous RNDIS completion also updates it; receive/notification failures are observed through statistics and states.
+ * nativeError preserves the operation's original error, including errno for USB transfers. Use the current return value for the current result.
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param errorDetail 输出错误详情。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 或 errorDetail 为空。
- * @since 16
+ * @param dev Device handle.
+ * @param errorDetail Output error details.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The operation succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev or errorDetail is null.
+ * @since 26.1.0
  */
 int32_t OH_Network_GetLastError(Network_Device* dev, NetworkErrorDetail* errorDetail);
 
 /**
- * @brief 透传应用指定的 USB 控制请求。
+ * @brief Sends a vendor-specific USB control request specified by the application.
  *
- * 使用应用提供的请求字段及载荷执行 USB 控制传输，配置副作用由应用管理。
- * 允许无数据阶段，方向由 requestType 的 bit7 指定。
+ * Uses the supplied vendor request fields and payload.
+ * A data stage is optional. Bit 7 of requestType selects direction.
+ * Only (requestType & 0x60) == 0x40 is accepted. Standard, class, and reserved request types return
+ * OH_NETWORK_DDK_INVALID_PARAMETER. Direction and recipient are retained.
+ *
  * @permission ohos.permission.ACCESS_DDK_NETWORK
- * @param dev 设备句柄。
- * @param requestType USB bmRequestType，包含方向位。
- * @param request USB bRequest 请求码。
- * @param value USB wValue 参数。
- * @param index USB wIndex 参数。
- * @param data OUT 时为待发送数据，IN 时为接收缓冲。
- * @param dataLen OUT 时为发送字节数，IN 时为接收容量；无数据阶段时为 0。
- * @param bytesTransferred 输出实际传输字节数。
- * @return {@link OH_NETWORK_DDK_SUCCESS} 表示传输成功；
- *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} 表示 dev 为空；
- *         {@link OH_NETWORK_DDK_INVALID_PARAMETER} 表示超过 65535 字节或非零长度配空指针；
- *         {@link OH_NETWORK_DDK_IO_ERROR} 表示控制传输失败；
- *         {@link OH_NETWORK_DDK_TIMEOUT} 表示超时。
- * @since 16
+ * @param dev Device handle.
+ * @param requestType USB bmRequestType, including the direction bit.
+ * @param request USB bRequest code.
+ * @param value USB wValue parameter.
+ * @param index USB wIndex parameter.
+ * @param data OUT data to send or IN reception buffer.
+ * @param dataLen OUT byte length or IN buffer capacity; zero for no data stage.
+ * @param bytesTransferred Output actual transferred byte count.
+ * @return {@link OH_NETWORK_DDK_SUCCESS} The transfer succeeded.
+ *         {@link OH_NETWORK_DDK_DEVICE_NOT_FOUND} dev is null.
+ *         {@link OH_NETWORK_DDK_INVALID_PARAMETER} Length exceeds 65535 bytes or a nonzero length is paired with a null pointer.
+ *         {@link OH_NETWORK_DDK_IO_ERROR} Control transfer failed.
+ *         {@link OH_NETWORK_DDK_TIMEOUT} The transfer timed out.
+ * @since 26.1.0
  */
 int32_t OH_Network_SendVendorRequest(Network_Device* dev,
                                      uint8_t requestType,
@@ -414,4 +418,4 @@ int32_t OH_Network_SendVendorRequest(Network_Device* dev,
 }
 #endif
 
-#endif // NETWORK_DDK_API_H 头文件保护
+#endif // NETWORK_DDK_API_H

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,153 +24,155 @@ extern "C" {
 #endif
 
 /**
- * @brief 定义 Audio DDK 错误码。
+ * @brief Defines Audio DDK error codes.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef enum {
-    /** @error 操作成功。 */
+    /** @error The operation succeeded. */
     AUDIO_DDK_SUCCESS = 0,
-    /** @error 权限不足。 */
+    /** @error Permission denied. */
     AUDIO_DDK_NO_PERM = 201,
-    /** @error 参数无效。 */
+    /** @error Invalid arguments. */
     AUDIO_DDK_INVALID_PARAMETER = 401,
-    /** @error 内存不足、复制失败、初始化失败或映射失败。 */
+    /** @error Insufficient memory, or a copy, initialization, or mapping operation failed. */
     AUDIO_DDK_MEMORY_ERROR = 31800001,
-    /** @error 当前状态不允许该操作。 */
+    /** @error The current state does not allow the operation. */
     AUDIO_DDK_INVALID_OPERATION = 31800002,
-    /** @error 设备输入输出操作失败。 */
+    /** @error Device I/O failed. */
     AUDIO_DDK_IO_ERROR = 31800003,
-    /** @error 传输或等待超时。 */
+    /** @error A transfer or wait timed out. */
     AUDIO_DDK_TIMEOUT = 31800004,
-    /** @error 模块初始化失败或尚未初始化。 */
+    /** @error Module initialization failed or has not been performed. */
     AUDIO_DDK_INIT_ERROR = 31800005,
-    /** @error 与 Audio DDK 服务通信失败。 */
+    /** @error Communication with the Audio DDK service failed. */
     AUDIO_DDK_SERVICE_ERROR = 31800006,
-    /** @error 未找到设备。 */
+    /** @error The device was not found. */
     AUDIO_DDK_DEVICE_NOT_FOUND = 31800007,
-    /** @error 设备或操作不受支持。 */
+    /** @error The device or operation is not supported. */
     AUDIO_DDK_NOT_SUPPORTED = 31800008,
+    /** @error The output array is too small. Count receives the required capacity. */
+    AUDIO_DDK_BUFFER_TOO_SMALL = 31800009,
 } AudioDdkErrCode;
 
 /**
- * @brief 整数 PCM 样本格式。
+ * @brief Integer PCM sample formats.
  *
- * 枚举同时表示有效位深和每个样本的存储容器，多字节样本采用 UAC 小端排列。
- * AUDIO_PCM_24_IN32 使用 32 位容器的高 24 位保存有效数据，低 8 位为 0。
+ * Values specify valid bit depth and the sample storage container. Multibyte samples use UAC little-endian order.
+ * AUDIO_PCM_24_IN32 stores valid data in the upper 24 bits of a 32-bit container; the lower 8 bits are zero.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef enum {
-    /** 有符号 8 位 PCM，每样本 1 字节，静音值为 0x00。 */
+    /** Signed 8-bit PCM, one byte per sample, silence 0x00. */
     AUDIO_PCM_S8 = 0,
-    /** 无符号 8 位 PCM，每样本 1 字节，静音值为 0x80。 */
+    /** Unsigned 8-bit PCM, one byte per sample, silence 0x80. */
     AUDIO_PCM_U8,
-    /** 有符号 16 位 PCM，每样本 2 字节。 */
+    /** Signed 16-bit PCM, two bytes per sample. */
     AUDIO_PCM_16,
-    /** 有符号 24 位 PCM，每样本紧凑存储为 3 字节。 */
+    /** Signed 24-bit PCM, packed into three bytes per sample. */
     AUDIO_PCM_24_PACKED,
-    /** 有符号 24 位 PCM，每样本占 4 字节，高 24 位有效。 */
+    /** Signed 24-bit PCM, four bytes per sample with the upper 24 bits valid. */
     AUDIO_PCM_24_IN32,
-    /** 有符号 32 位整数 PCM，每样本 4 字节。 */
+    /** Signed 32-bit integer PCM, four bytes per sample. */
     AUDIO_PCM_32,
 } AudioPcmFormat;
 
 /**
- * @brief 一套完整的音频配置。
+ * @brief A complete audio configuration.
  *
- * 由 {@link OH_Audio_GetConfigParamsList} 返回，并供 {@link OH_Audio_SetConfigParams} 选择。
- * 前五项共同定位配置；maxPacketSize 是查询返回的只读属性，设置时忽略其输入值。
+ * Returned by OH_AudioDdk_GetConfigParamsList and selected using OH_AudioDdk_SetConfigParams.
+ * The first five fields identify a configuration. maxPacketSize is a read-only query result ignored when setting.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef struct {
-    uint32_t sampleRate;        /**< 采样率，单位为 Hz。 */
-    uint8_t channels;           /**< 交错排列的逻辑声道数，范围为 1～8。 */
-    AudioPcmFormat format;      /**< 整数 PCM 格式及其存储容器。 */
-    uint8_t direction;          /**< 方向：0 为播放，1 为采集。 */
-    uint8_t endpoint;           /**< 等时端点地址，例如 0x03 为播放 OUT，0x83 为采集 IN。 */
-    uint16_t maxPacketSize;     /**< 该路径每个服务间隔可传输的最大有效字节数。 */
+    uint32_t sampleRate;        /**< Sample rate in Hz. */
+    uint8_t channels;           /**< Number of interleaved logical channels, from 1 to 8. */
+    AudioPcmFormat format;      /**< Integer PCM format and its storage container. */
+    uint8_t direction;          /**< Direction: 0 for playback, 1 for capture. */
+    uint8_t endpoint;           /**< Isochronous endpoint address, for example 0x03 for playback OUT or 0x83 for capture IN. */
+    uint16_t maxPacketSize;     /**< Maximum effective bytes per service interval for this path. */
 } AudioParamsInfo;
 
 /**
- * @brief 使用 UAC 定点单位的音量量程。
+ * @brief Volume range expressed in UAC fixed-point units.
  *
- * min、max 和 step 的单位均为 1/256 dB；step 为设备报告的调整步进。
- * 本版仅表示单段量程。
+ * min, max, and step use units of 1/256 dB; step is the increment reported by the device.
+ * Only a single range is representable.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef struct {
-    int16_t min;        /**< 最小有限音量，单位为 1/256 dB。 */
-    int16_t max;        /**< 最大有限音量，单位为 1/256 dB。 */
-    uint16_t step;      /**< 设备声明的调整步进，单位为 1/256 dB。 */
+    int16_t min;        /**< Minimum finite volume in units of 1/256 dB. */
+    int16_t max;        /**< Maximum finite volume in units of 1/256 dB. */
+    uint16_t step;      /**< Device-reported adjustment step in units of 1/256 dB. */
 } AudioVolumeRange;
 
 /**
- * @brief 指定方向和控制声道的音量、静音能力。
+ * @brief Volume and mute capabilities for a direction and control channel.
  *
- * 声道 0 为主控，1～N 为对应逻辑声道。标志仅反映所选目标的设备描述符声明。
+ * Channel 0 is master; 1 through N are logical channels. Flags reflect the selected target's descriptors only.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef struct {
-    bool volumeReadable;    /**< 设备声明音量可读。 */
-    bool volumeWritable;    /**< 设备声明音量可写。 */
-    bool muteReadable;      /**< 设备声明静音状态可读。 */
-    bool muteWritable;      /**< 设备声明静音状态可写。 */
+    bool volumeReadable;    /**< The device declares volume readable. */
+    bool volumeWritable;    /**< The device declares volume writable. */
+    bool muteReadable;      /**< The device declares mute readable. */
+    bool muteWritable;      /**< The device declares mute writable. */
 } AudioControlCapabilities;
 
 /**
- * @brief 采集数据回调类型。
+ * @brief Capture data callback.
  *
- * 数据归 DDK 所有，仅在本次回调执行期间有效；需要后续使用时，应用应在返回前复制。
- * overflow 表示上次溢出报告后是否因采集队列空间不足丢弃过完整 PCM 帧。
+ * The DDK owns the data, which is valid only during the callback. Copy it before returning if needed later.
+ * overflow indicates whether complete PCM frames were dropped due to insufficient queue space since the last report.
  *
- * @param bufferData 由 DDK 持有的采集 PCM 数据，应用在本次回调有效期内访问。
- * @param len 数据字节数，始终为当前 PCM 帧大小的整数倍。
- * @param overflow 上次报告后发生过采集队列溢出时为 true。
- * @since 16
+ * @param bufferData DDK-owned captured PCM data, valid only during this callback.
+ * @param len Data length in bytes, always a multiple of the current PCM frame size.
+ * @param overflow True if the capture queue overflowed since the last report.
+ * @since 26.1.0
  */
 typedef void (*AudioCaptureCallback)(const uint8_t *bufferData, uint32_t len, bool overflow);
 
 /**
- * @brief 采集终止错误回调类型。
+ * @brief Capture terminal-error callback.
  *
- * 客户端交付线程在采集终止错误或 IPC 失败时通知一次，携带对应的公开错误码。
+ * The client delivery thread reports a terminal capture or IPC error once, using the public error code.
  *
- * @param errorCode {@link AudioDdkErrCode} 中的公开错误码。
- * @since 16
+ * @param errorCode {@link AudioDdkErrCode} Public error code from AudioDdkErrCode.
+ * @since 26.1.0
  */
 typedef void (*AudioCaptureErrorCallback)(int32_t errorCode);
 
 /**
- * @brief 设备时钟源信息。
+ * @brief Device clock-source information.
  *
- * controls 保留真实 UAC2 Clock Source 的 bmControls 字段，描述频率和有效性控制能力。
- * 时钟源的选择路径由设备连接的 Clock Selector 决定。
+ * controls retains the UAC2 Clock Source bmControls field describing frequency and validity controls.
+ * The connected Clock Selector determines the source-selection path.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef struct {
-    uint8_t clockId;           /**< 设备真实时钟源 ID。 */
-    uint8_t controls;          /**< Clock Source 的 bmControls；位 1:0 表示采样频率控制能力。 */
-    char clockName[64];        /**< 时钟源名称。 */
+    uint8_t clockId;           /**< Actual device clock-source ID. */
+    uint8_t controls;          /**< Clock Source bmControls; bits 1:0 describe sampling-frequency control capabilities. */
+    char clockName[64];        /**< Clock-source name. */
 } AudioClockSourceInfo;
 
 /**
- * @brief 表示负无穷衰减的 UAC 定点值。
+ * @brief UAC fixed-point value representing negative-infinity attenuation.
  *
- * UAC 音量协议编码为 0x8000，表示负无穷衰减。
+ * UAC volume protocol value 0x8000 represents negative-infinity attenuation.
  *
- * @since 16
+ * @since 26.1.0
  */
 #define AUDIO_VOLUME_NEGATIVE_INFINITY INT16_MIN
 
 /**
- * @brief Audio 设备句柄类型，由 Open 创建、Close 释放，应用通过指针引用本次设备连接。
+ * @brief Opaque audio device handle created by Open and released by Close.
  *
- * @since 16
+ * @since 26.1.0
  */
 typedef struct Audio_Device Audio_Device;
 
@@ -178,4 +180,4 @@ typedef struct Audio_Device Audio_Device;
 }
 #endif
 
-#endif // 结束头文件保护：AUDIO_DDK_TYPES_H
+#endif // AUDIO_DDK_TYPES_H

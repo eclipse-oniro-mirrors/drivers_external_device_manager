@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -22,17 +22,17 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cinttypes>
 #include <condition_variable>
+#include <iproxy_broker.h>
 #include <memory>
 #include <mutex>
 #include <new>
-#include <system_error>
-#include <thread>
+#include <pthread.h>
+#include <securec.h>
 #include <utility>
 #include <vector>
-#include <securec.h>
-#include <iproxy_broker.h>
 
 #include "v1_0/audio_ddk_service.h"
 #include "edm_errors.h"
@@ -230,26 +230,27 @@ private:
 
     void Join()
     {
-        if (thread_.joinable()) {
-            thread_.join();
+        if (threadCreated_) {
+            pthread_join(thread_, nullptr);
+            threadCreated_ = false;
         }
     }
 
     int32_t CreateThread()
     {
-        try {
-            // 单批次容量在启动服务前准备；后续通过交换复用接收空间。
-            pending_.reserve(BATCH_BYTES);
-            receive_.reserve(BATCH_BYTES);
-            done_ = false;
-            thread_ = std::thread(&AudioCaptureClient::Run, this);
-        } catch (const std::bad_alloc&) {
+        done_ = false;
+        const int error = pthread_create(
+            &thread_, nullptr,
+            [](void* context) -> void* {
+                static_cast<AudioCaptureClient*>(context)->Run();
+                return nullptr;
+            },
+            this);
+        if (error != 0) {
             done_ = true;
-            return AUDIO_DDK_MEMORY_ERROR;
-        } catch (const std::system_error&) {
-            done_ = true;
-            return AUDIO_DDK_IO_ERROR;
+            return error == ENOMEM ? AUDIO_DDK_MEMORY_ERROR : AUDIO_DDK_IO_ERROR;
         }
+        threadCreated_ = true;
         return AUDIO_DDK_SUCCESS;
     }
 
@@ -339,7 +340,8 @@ private:
 
     std::mutex mutex_;
     std::condition_variable cv_;
-    std::thread thread_;
+    pthread_t thread_ {};
+    bool threadCreated_ = false;
     OHOS::sptr<Ddk> proxy_;
     Device device_{};
     AudioCaptureCallback dataCallback_ = nullptr;
@@ -386,7 +388,6 @@ private:
 };
 
 namespace {
-constexpr int32_t MAX_AUDIO_ALTSETTING_COUNT = 32;
 constexpr uint32_t MAX_WRITE_SIZE = 64 * 1024;
 // USB 控制传输的 wLength 字段为 16 位。
 constexpr uint32_t MAX_CONTROL_TRANSFER_SIZE = 65535;
@@ -561,9 +562,9 @@ void AudioDdkDeathRecipient::OnRemoteDied(const wptr<IRemoteObject> &object)
     RemoveDeathRecipient(detached);
 }
 
-int32_t OH_Audio_Init(void)
+int32_t OH_AudioDdk_Init(void)
 {
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_Init enter.");
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_Init enter.");
     auto connection = g_connection;
     int32_t result = CheckConnection(connection);
     if (result == AUDIO_DDK_SUCCESS) {
@@ -625,13 +626,13 @@ int32_t OH_Audio_Init(void)
     }
     RemoveDeathRecipient(detached);
     (void)oldDdk;
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_Init result=%{public}d", result);
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_Init result=%{public}d", result);
     return result;
 }
 
-int32_t OH_Audio_Release(void)
+int32_t OH_AudioDdk_Release(void)
 {
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_Release enter.");
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_Release enter.");
     auto connection = g_connection;
     if (connection == nullptr) {
         EDM_LOGE(MODULE_AUDIO_DDK, "ddk is null");
@@ -658,7 +659,7 @@ int32_t OH_Audio_Release(void)
     }
     RemoveDeathRecipient(detached);
     (void)oldDdk;
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_Release result=%{public}d", result);
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_Release result=%{public}d", result);
     return result;
 }
 
@@ -674,9 +675,9 @@ static int32_t SendOpen(uint64_t deviceId, uint8_t interfaceIndex, AudioDdkDevic
     return result;
 }
 
-int32_t OH_Audio_Open(uint64_t deviceId, uint8_t interfaceIndex, Audio_Device **dev)
+int32_t OH_AudioDdk_Open(uint64_t deviceId, uint8_t interfaceIndex, Audio_Device** dev)
 {
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_Open enter: deviceId:%{public}" PRIu64 ", interfaceIndex:%{public}d",
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_Open enter: deviceId:%{public}" PRIu64 ", interfaceIndex:%{public}d",
         deviceId, interfaceIndex);
     if (dev == nullptr) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null");
@@ -707,13 +708,13 @@ int32_t OH_Audio_Open(uint64_t deviceId, uint8_t interfaceIndex, Audio_Device **
     device->impl = hdiDevice;
     device->connection = std::move(connection);
     *dev = device.release();
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_Open success.");
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_Open success.");
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_Close(Audio_Device **dev)
+int32_t OH_AudioDdk_Close(Audio_Device** dev)
 {
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_Close enter.");
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_Close enter.");
     if (dev == nullptr || *dev == nullptr) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null");
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -751,7 +752,7 @@ int32_t OH_Audio_Close(Audio_Device **dev)
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_StartPlay(Audio_Device *dev)
+int32_t OH_AudioDdk_StartPlay(Audio_Device* dev)
 {
     int32_t result = CheckDeviceConnection(dev);
     if (result != AUDIO_DDK_SUCCESS) {
@@ -760,9 +761,9 @@ int32_t OH_Audio_StartPlay(Audio_Device *dev)
     return TransToDdkErrCode(g_ddk->StartPlay(dev->impl), __func__);
 }
 
-int32_t OH_Audio_StopPlay(Audio_Device *dev)
+int32_t OH_AudioDdk_StopPlay(Audio_Device* dev)
 {
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_StopPlay enter.");
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_StopPlay enter.");
     int32_t result = CheckDeviceConnection(dev);
     if (result != AUDIO_DDK_SUCCESS) {
         return result;
@@ -770,8 +771,8 @@ int32_t OH_Audio_StopPlay(Audio_Device *dev)
     return TransToDdkErrCode(g_ddk->StopPlay(dev->impl), __func__);
 }
 
-int32_t OH_Audio_StartCapture(Audio_Device *dev, AudioCaptureCallback dataCallback,
-    AudioCaptureErrorCallback errorCallback)
+int32_t OH_AudioDdk_StartCapture(
+    Audio_Device* dev, AudioCaptureCallback dataCallback, AudioCaptureErrorCallback errorCallback)
 {
     if (dev == nullptr || (dataCallback == nullptr) != (errorCallback == nullptr)) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -783,7 +784,7 @@ int32_t OH_Audio_StartCapture(Audio_Device *dev, AudioCaptureCallback dataCallba
     return dev->capture.Start(g_ddk, dev->impl, dataCallback, errorCallback);
 }
 
-int32_t OH_Audio_StopCapture(Audio_Device *dev)
+int32_t OH_AudioDdk_StopCapture(Audio_Device* dev)
 {
     if (dev == nullptr) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -799,6 +800,7 @@ int32_t OH_Audio_StopCapture(Audio_Device *dev)
     return ret;
 }
 
+#ifdef AUDIO_DDK_PCM_TRACE
 // 按统一算法计算各 IPC 与数据边界的 PCM 前缀摘要，用于核对数据传递。
 struct AudioPcmPrefix {
     uint32_t digest = 0;
@@ -831,8 +833,9 @@ static AudioPcmPrefix GetPcmPrefix(const uint8_t* data, size_t length)
     }
     return result;
 }
+#endif
 
-int32_t OH_Audio_Write(Audio_Device *dev, const uint8_t *data, uint32_t length, uint32_t *bytesWritten)
+int32_t OH_AudioDdk_Write(Audio_Device* dev, const uint8_t* data, uint32_t length, uint32_t* bytesWritten)
 {
     if (dev == nullptr || data == nullptr || bytesWritten == nullptr) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null");
@@ -843,18 +846,16 @@ int32_t OH_Audio_Write(Audio_Device *dev, const uint8_t *data, uint32_t length, 
         return AUDIO_DDK_INVALID_PARAMETER;
     }
 
+    *bytesWritten = 0;
     uint32_t copyLen = std::min(length, MAX_WRITE_SIZE);
     std::vector<uint8_t> hdiData;
-    try {
-        hdiData.assign(data, data + copyLen);
-    } catch (const std::bad_alloc&) {
-        return AUDIO_DDK_MEMORY_ERROR;
-    }
+    hdiData.assign(data, data + copyLen);
     int32_t writtenLen = 0;
     int32_t result = CheckConnection(dev->connection);
     if (result != AUDIO_DDK_SUCCESS) {
         return result;
     }
+#ifdef AUDIO_DDK_PCM_TRACE
     const uint64_t traceSeq = dev->pcmTraceWrites.fetch_add(1);
     if (traceSeq < 3) {
         const auto original = GetPcmPrefix(data, copyLen);
@@ -865,12 +866,15 @@ int32_t OH_Audio_Write(Audio_Device *dev, const uint8_t *data, uint32_t length, 
             dev->impl.busNum, dev->impl.devAddr, static_cast<unsigned long long>(traceSeq),
             length, copyLen, original.digest, copied.digest, original.nonzero, original.hex);
     }
+#endif
     result = TransToDdkErrCode(g_ddk->Write(dev->impl, hdiData, length, writtenLen), __func__);
+#ifdef AUDIO_DDK_PCM_TRACE
     if (traceSeq < 3 || result != AUDIO_DDK_SUCCESS) {
         EDM_LOGI(MODULE_AUDIO_DDK, "AudioPcmTrace capi-result bus=%{public}u addr=%{public}u "
             "seq=%{public}llu ret=%{public}d accepted=%{public}d",
             dev->impl.busNum, dev->impl.devAddr, static_cast<unsigned long long>(traceSeq), result, writtenLen);
     }
+#endif
     if (result != AUDIO_DDK_SUCCESS) {
         return result;
     }
@@ -882,8 +886,7 @@ int32_t OH_Audio_Write(Audio_Device *dev, const uint8_t *data, uint32_t length, 
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_Read(Audio_Device *dev, uint8_t *data, uint32_t length, uint32_t *bytesRead,
-    bool *overflow)
+int32_t OH_AudioDdk_Read(Audio_Device* dev, uint8_t* data, uint32_t length, uint32_t* bytesRead, bool* overflow)
 {
     if (dev == nullptr || data == nullptr || bytesRead == nullptr || overflow == nullptr) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null");
@@ -927,7 +930,7 @@ int32_t OH_Audio_Read(Audio_Device *dev, uint8_t *data, uint32_t length, uint32_
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_SetVolume(Audio_Device *dev, uint8_t direction, uint8_t channel, int16_t volume)
+int32_t OH_AudioDdk_SetVolume(Audio_Device* dev, uint8_t direction, uint8_t channel, int16_t volume)
 {
     if (dev == nullptr || direction > 1) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -939,7 +942,7 @@ int32_t OH_Audio_SetVolume(Audio_Device *dev, uint8_t direction, uint8_t channel
     return TransToDdkErrCode(g_ddk->SetVolume(dev->impl, direction, channel, volume), __func__);
 }
 
-int32_t OH_Audio_GetVolume(Audio_Device *dev, uint8_t direction, uint8_t channel, int16_t *volume)
+int32_t OH_AudioDdk_GetVolume(Audio_Device* dev, uint8_t direction, uint8_t channel, int16_t* volume)
 {
     if (dev == nullptr || volume == nullptr || direction > 1) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null or direction is invalid");
@@ -957,7 +960,7 @@ int32_t OH_Audio_GetVolume(Audio_Device *dev, uint8_t direction, uint8_t channel
     return result;
 }
 
-int32_t OH_Audio_SetMute(Audio_Device *dev, uint8_t direction, uint8_t channel, bool mute)
+int32_t OH_AudioDdk_SetMute(Audio_Device* dev, uint8_t direction, uint8_t channel, bool mute)
 {
     if (dev == nullptr || direction > 1) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -969,7 +972,7 @@ int32_t OH_Audio_SetMute(Audio_Device *dev, uint8_t direction, uint8_t channel, 
     return TransToDdkErrCode(g_ddk->SetMute(dev->impl, direction, channel, mute), __func__);
 }
 
-int32_t OH_Audio_GetMute(Audio_Device *dev, uint8_t direction, uint8_t channel, bool *mute)
+int32_t OH_AudioDdk_GetMute(Audio_Device* dev, uint8_t direction, uint8_t channel, bool* mute)
 {
     if (dev == nullptr || mute == nullptr || direction > 1) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null or direction is invalid");
@@ -987,8 +990,7 @@ int32_t OH_Audio_GetMute(Audio_Device *dev, uint8_t direction, uint8_t channel, 
     return result;
 }
 
-int32_t OH_Audio_GetVolumeRange(Audio_Device *dev, uint8_t direction, uint8_t channel,
-    AudioVolumeRange *range)
+int32_t OH_AudioDdk_GetVolumeRange(Audio_Device* dev, uint8_t direction, uint8_t channel, AudioVolumeRange* range)
 {
     if (dev == nullptr || range == nullptr || direction > 1) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -1008,8 +1010,8 @@ int32_t OH_Audio_GetVolumeRange(Audio_Device *dev, uint8_t direction, uint8_t ch
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_GetControlCapabilities(Audio_Device *dev, uint8_t direction, uint8_t channel,
-    AudioControlCapabilities *capabilities)
+int32_t OH_AudioDdk_GetControlCapabilities(
+    Audio_Device* dev, uint8_t direction, uint8_t channel, AudioControlCapabilities* capabilities)
 {
     if (dev == nullptr || capabilities == nullptr || direction > 1) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -1031,7 +1033,7 @@ int32_t OH_Audio_GetControlCapabilities(Audio_Device *dev, uint8_t direction, ui
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_Drain(Audio_Device *dev, uint8_t direction)
+int32_t OH_AudioDdk_Drain(Audio_Device* dev, uint8_t direction)
 {
     if (dev == nullptr || direction > 1) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -1047,7 +1049,7 @@ int32_t OH_Audio_Drain(Audio_Device *dev, uint8_t direction)
     return ret;
 }
 
-int32_t OH_Audio_Flush(Audio_Device *dev, uint8_t direction)
+int32_t OH_AudioDdk_Flush(Audio_Device* dev, uint8_t direction)
 {
     if (dev == nullptr || direction > 1) {
         return AUDIO_DDK_INVALID_PARAMETER;
@@ -1068,11 +1070,12 @@ int32_t OH_Audio_Flush(Audio_Device *dev, uint8_t direction)
     return ret;
 }
 
-int32_t OH_Audio_SendVendorRequest(Audio_Device *dev, uint8_t requestType, uint8_t request,
-    uint16_t value, uint16_t index, uint8_t *data, uint32_t length, uint32_t *transferred)
+int32_t OH_AudioDdk_SendVendorRequest(Audio_Device* dev, uint8_t requestType, uint8_t request, uint16_t value,
+    uint16_t index, uint8_t* data, uint32_t length, uint32_t* transferred)
 {
     bool isIn = (requestType & USB_DIR_IN) != 0;
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_SendVendorRequest: dir=%{public}s requestType=0x%{public}02X, "
+    EDM_LOGI(MODULE_AUDIO_DDK,
+        "OH_AudioDdk_SendVendorRequest: dir=%{public}s requestType=0x%{public}02X, "
         "request=0x%{public}02X, value=0x%{public}04X, index=0x%{public}04X, length=%{public}u",
         isIn ? "IN" : "OUT", requestType, request, value, index, length);
 
@@ -1093,14 +1096,7 @@ int32_t OH_Audio_SendVendorRequest(Audio_Device *dev, uint8_t requestType, uint8
     // 输入 data 保存 OUT 请求载荷；纯 IN 请求使用空输入数组。
     std::vector<uint8_t> hdiData;
     if (!isIn && data != nullptr && length > 0) {
-        try {
-            hdiData.assign(data, data + length);
-        } catch (const std::bad_alloc&) {
-            if (transferred != nullptr) {
-                *transferred = 0;
-            }
-            return AUDIO_DDK_MEMORY_ERROR;
-        }
+        hdiData.assign(data, data + length);
     }
 
     // 输出 rxData 为 IN 请求的设备响应缓冲区。
@@ -1143,10 +1139,10 @@ int32_t OH_Audio_SendVendorRequest(Audio_Device *dev, uint8_t requestType, uint8
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_GetConfigParamsList(Audio_Device *dev, AudioParamsInfo *list)
+int32_t OH_AudioDdk_GetConfigParamsList(Audio_Device* dev, AudioParamsInfo* list, uint32_t* count)
 {
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_GetConfigParamsList: enter");
-    if (dev == nullptr || list == nullptr) {
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_GetConfigParamsList: enter");
+    if (dev == nullptr || count == nullptr || (list == nullptr && *count != 0)) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null");
         return AUDIO_DDK_INVALID_PARAMETER;
     }
@@ -1160,8 +1156,19 @@ int32_t OH_Audio_GetConfigParamsList(Audio_Device *dev, AudioParamsInfo *list)
     if (result != AUDIO_DDK_SUCCESS) {
         return result;
     }
-    int32_t copyCount = std::min(static_cast<int32_t>(hdiList.size()), MAX_AUDIO_ALTSETTING_COUNT);
-    for (int32_t i = 0; i < copyCount; i++) {
+    if (hdiList.size() > UINT32_MAX) {
+        return AUDIO_DDK_MEMORY_ERROR;
+    }
+    const uint32_t required = static_cast<uint32_t>(hdiList.size());
+    const uint32_t capacity = *count;
+    *count = required;
+    if (list == nullptr) {
+        return AUDIO_DDK_SUCCESS;
+    }
+    if (capacity < required) {
+        return AUDIO_DDK_BUFFER_TOO_SMALL;
+    }
+    for (uint32_t i = 0; i < required; i++) {
         list[i].sampleRate = hdiList[i].sampleRate;
         list[i].channels = hdiList[i].channels;
         list[i].format = static_cast<AudioPcmFormat>(hdiList[i].format);
@@ -1169,14 +1176,11 @@ int32_t OH_Audio_GetConfigParamsList(Audio_Device *dev, AudioParamsInfo *list)
         list[i].endpoint = hdiList[i].endpoint;
         list[i].maxPacketSize = hdiList[i].maxPacketSize;
     }
-    if (copyCount < MAX_AUDIO_ALTSETTING_COUNT) {
-        list[copyCount] = AudioParamsInfo{};
-    }
-    EDM_LOGI(MODULE_AUDIO_DDK, "OH_Audio_GetConfigParamsList: success, count=%{public}d", copyCount);
+    EDM_LOGI(MODULE_AUDIO_DDK, "OH_AudioDdk_GetConfigParamsList: success, count=%{public}u", required);
     return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_SetConfigParams(Audio_Device *dev, const AudioParamsInfo *params)
+int32_t OH_AudioDdk_SetConfigParams(Audio_Device* dev, const AudioParamsInfo* params)
 {
     if (dev == nullptr || params == nullptr) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null");
@@ -1208,9 +1212,9 @@ int32_t OH_Audio_SetConfigParams(Audio_Device *dev, const AudioParamsInfo *param
     return result;
 }
 
-int32_t OH_Audio_GetClockSources(Audio_Device *dev, AudioClockSourceInfo *clockSources)
+int32_t OH_AudioDdk_GetClockSources(Audio_Device* dev, AudioClockSourceInfo* clockSources, uint32_t* count)
 {
-    if (dev == nullptr || clockSources == nullptr) {
+    if (dev == nullptr || count == nullptr || (clockSources == nullptr && *count != 0)) {
         EDM_LOGE(MODULE_AUDIO_DDK, "param is null");
         return AUDIO_DDK_INVALID_PARAMETER;
     }
@@ -1224,8 +1228,19 @@ int32_t OH_Audio_GetClockSources(Audio_Device *dev, AudioClockSourceInfo *clockS
     if (result != AUDIO_DDK_SUCCESS) {
         return result;
     }
-    int32_t count = std::min(static_cast<int32_t>(hdiList.size()), MAX_AUDIO_ALTSETTING_COUNT);
-    for (int32_t i = 0; i < count; i++) {
+    if (hdiList.size() > UINT32_MAX) {
+        return AUDIO_DDK_MEMORY_ERROR;
+    }
+    const uint32_t required = static_cast<uint32_t>(hdiList.size());
+    const uint32_t capacity = *count;
+    *count = required;
+    if (clockSources == nullptr) {
+        return AUDIO_DDK_SUCCESS;
+    }
+    if (capacity < required) {
+        return AUDIO_DDK_BUFFER_TOO_SMALL;
+    }
+    for (uint32_t i = 0; i < required; i++) {
         clockSources[i].clockId = hdiList[i].clockId;
         clockSources[i].controls = hdiList[i].controls;
         if (!hdiList[i].clockName.empty()) {
@@ -1236,10 +1251,10 @@ int32_t OH_Audio_GetClockSources(Audio_Device *dev, AudioClockSourceInfo *clockS
             clockSources[i].clockName[0] = '\0';
         }
     }
-    return count;
+    return AUDIO_DDK_SUCCESS;
 }
 
-int32_t OH_Audio_SetClockSource(Audio_Device *dev, uint8_t clockId)
+int32_t OH_AudioDdk_SetClockSource(Audio_Device* dev, uint8_t clockId)
 {
     int32_t result = CheckDeviceConnection(dev);
     if (result != AUDIO_DDK_SUCCESS) {
@@ -1250,120 +1265,69 @@ int32_t OH_Audio_SetClockSource(Audio_Device *dev, uint8_t clockId)
 
 #else
 
-int32_t OH_Audio_Init(void)
+int32_t OH_AudioDdk_Init(void) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_Release(void) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_Open(uint64_t, uint8_t, Audio_Device**) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_Close(Audio_Device**) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_StartPlay(Audio_Device*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_StopPlay(Audio_Device*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_StartCapture(Audio_Device*, AudioCaptureCallback, AudioCaptureErrorCallback)
 {
     return AUDIO_DDK_INVALID_OPERATION;
 }
 
-int32_t OH_Audio_Release(void)
+int32_t OH_AudioDdk_StopCapture(Audio_Device*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_Write(Audio_Device*, const uint8_t*, uint32_t, uint32_t*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_Read(Audio_Device*, uint8_t*, uint32_t, uint32_t*, bool*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_SetVolume(Audio_Device*, uint8_t, uint8_t, int16_t) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_GetVolume(Audio_Device*, uint8_t, uint8_t, int16_t*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_SetMute(Audio_Device*, uint8_t, uint8_t, bool) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_GetMute(Audio_Device*, uint8_t, uint8_t, bool*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_GetVolumeRange(Audio_Device*, uint8_t, uint8_t, AudioVolumeRange*)
 {
     return AUDIO_DDK_INVALID_OPERATION;
 }
 
-int32_t OH_Audio_Open(uint64_t, uint8_t, Audio_Device**)
+int32_t OH_AudioDdk_GetControlCapabilities(Audio_Device*, uint8_t, uint8_t, AudioControlCapabilities*)
 {
     return AUDIO_DDK_INVALID_OPERATION;
 }
 
-int32_t OH_Audio_Close(Audio_Device**)
+int32_t OH_AudioDdk_Drain(Audio_Device*, uint8_t) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_Flush(Audio_Device*, uint8_t) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_SendVendorRequest(
+    Audio_Device*, uint8_t, uint8_t, uint16_t, uint16_t, uint8_t*, uint32_t, uint32_t*)
 {
     return AUDIO_DDK_INVALID_OPERATION;
 }
 
-int32_t OH_Audio_StartPlay(Audio_Device*)
+int32_t OH_AudioDdk_GetConfigParamsList(Audio_Device*, AudioParamsInfo*, uint32_t*)
 {
     return AUDIO_DDK_INVALID_OPERATION;
 }
 
-int32_t OH_Audio_StopPlay(Audio_Device*)
+int32_t OH_AudioDdk_SetConfigParams(Audio_Device*, const AudioParamsInfo*) { return AUDIO_DDK_INVALID_OPERATION; }
+
+int32_t OH_AudioDdk_GetClockSources(Audio_Device*, AudioClockSourceInfo*, uint32_t*)
 {
     return AUDIO_DDK_INVALID_OPERATION;
 }
 
-int32_t OH_Audio_StartCapture(Audio_Device*, AudioCaptureCallback, AudioCaptureErrorCallback)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_StopCapture(Audio_Device*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_Write(Audio_Device*, const uint8_t*, uint32_t, uint32_t*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_Read(Audio_Device*, uint8_t*, uint32_t, uint32_t*, bool*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_SetVolume(Audio_Device*, uint8_t, uint8_t, int16_t)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_GetVolume(Audio_Device*, uint8_t, uint8_t, int16_t*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_SetMute(Audio_Device*, uint8_t, uint8_t, bool)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_GetMute(Audio_Device*, uint8_t, uint8_t, bool*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_GetVolumeRange(Audio_Device*, uint8_t, uint8_t, AudioVolumeRange*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_GetControlCapabilities(Audio_Device*, uint8_t, uint8_t, AudioControlCapabilities*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_Drain(Audio_Device*, uint8_t)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_Flush(Audio_Device*, uint8_t)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_SendVendorRequest(Audio_Device*, uint8_t, uint8_t,
-    uint16_t, uint16_t, uint8_t*, uint32_t, uint32_t*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_GetConfigParamsList(Audio_Device*, AudioParamsInfo*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_SetConfigParams(Audio_Device*, const AudioParamsInfo*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_GetClockSources(Audio_Device*, AudioClockSourceInfo*)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
-
-int32_t OH_Audio_SetClockSource(Audio_Device*, uint8_t)
-{
-    return AUDIO_DDK_INVALID_OPERATION;
-}
+int32_t OH_AudioDdk_SetClockSource(Audio_Device*, uint8_t) { return AUDIO_DDK_INVALID_OPERATION; }
 
 #endif // ENABLE_EXTERNAL_DEVICE_DDK_SERVICE

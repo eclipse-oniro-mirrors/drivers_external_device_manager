@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -17,16 +17,16 @@
 #include "network_ddk_types.h"
 
 #ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-#include <hdf_log.h>
 #include <algorithm>
 #include <atomic>
-#include <condition_variable>
-#include <thread>
 #include <cerrno>
+#include <condition_variable>
 #include <cstring>
+#include <hdf_log.h>
 #include <iproxy_broker.h>
 #include <memory>
 #include <mutex>
+#include <pthread.h>
 #include <securec.h>
 #include <utility>
 #include <vector>
@@ -164,9 +164,10 @@ public:
         linkCallback_ = link;
         errorCallback_ = error;
         ctx_ = ctx;
-        if (!Prepare()) {
+        int32_t prepareResult = Prepare();
+        if (prepareResult != OH_NETWORK_DDK_SUCCESS) {
             Finish();
-            return OH_NETWORK_DDK_MEMORY_ERROR;
+            return prepareResult;
         }
         bool running = true;
         ret = SubscriptionResult(rx_ ? proxy_->SubscribeRx(device_, running) : proxy_->SubscribeLink(device_));
@@ -229,24 +230,26 @@ public:
 
 private:
     // 完成本地分配后再请求订阅，线程收到确认前保持休眠。
-    bool Prepare()
+    int32_t Prepare()
     {
         quit_ = false;
         ready_ = false;
-        try {
-            if (rx_) {
-                data_.reserve(RX_BATCH_BYTES);
-                lengths_.reserve(RX_BATCH_FRAMES);
-            }
-            {
-                std::lock_guard<std::mutex> lock(g_mutex);
-                connection_->listeners.push_back(&signal_);
-            }
-            worker_ = std::thread(&NetworkSubscription::Run, this);
-        } catch (const std::exception&) {
-            return false;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            connection_->listeners.push_back(&signal_);
         }
-        return true;
+        const int error = pthread_create(
+            &worker_, nullptr,
+            [](void* context) -> void* {
+                static_cast<NetworkSubscription*>(context)->Run();
+                return nullptr;
+            },
+            this);
+        if (error != 0) {
+            return error == ENOMEM ? OH_NETWORK_DDK_MEMORY_ERROR : OH_NETWORK_DDK_IO_ERROR;
+        }
+        workerCreated_ = true;
+        return OH_NETWORK_DDK_SUCCESS;
     }
 
     void Cancel()
@@ -258,8 +261,9 @@ private:
 
     void Finish()
     {
-        if (worker_.joinable()) {
-            worker_.join();
+        if (workerCreated_) {
+            pthread_join(worker_, nullptr);
+            workerCreated_ = false;
         }
         if (connection_) {
             std::lock_guard<std::mutex> lock(g_mutex);
@@ -308,16 +312,12 @@ private:
 
     int32_t Read(uint32_t& state)
     {
-        try {
-            if (rx_) {
-                data_.clear();
-                lengths_.clear();
-                return SubscriptionResult(proxy_->ReadRxWait(device_, data_, lengths_, state));
-            }
-            return SubscriptionResult(proxy_->ReadLinkWait(device_, event_, info_, state));
-        } catch (const std::bad_alloc&) {
-            return OH_NETWORK_DDK_MEMORY_ERROR;
+        if (rx_) {
+            data_.clear();
+            lengths_.clear();
+            return SubscriptionResult(proxy_->ReadRxWait(device_, data_, lengths_, state));
         }
+        return SubscriptionResult(proxy_->ReadLinkWait(device_, event_, info_, state));
     }
 
     // 监听终止是有效的设备事件，交付一次后结束当前线程。
@@ -384,7 +384,8 @@ private:
 
     const bool rx_;
     NetworkSignal signal_;
-    std::thread worker_;
+    pthread_t worker_ {};
+    bool workerCreated_ = false;
     std::atomic<SubscriptionState> state_{SubscriptionState::UNREGISTERED};
     bool ready_ = false;
     bool paused_ = true;
@@ -934,17 +935,13 @@ int32_t OH_Network_Send(Network_Device* dev, const uint8_t* data, uint32_t lengt
     if (ret != OH_NETWORK_DDK_SUCCESS) {
         return ret;
     }
-    try {
-        std::vector<uint8_t> hdiData(data, data + length);
-        int32_t sent = 0;
-        ret = TransToDdkErrCode(g_ddk->Send(dev->impl, hdiData, length, sent));
-        if (ret == OH_NETWORK_DDK_SUCCESS) {
-            *bytesSent = static_cast<uint32_t>(sent);
+    std::vector<uint8_t> hdiData(data, data + length);
+    int32_t sent = 0;
+    ret = TransToDdkErrCode(g_ddk->Send(dev->impl, hdiData, length, sent));
+    if (ret == OH_NETWORK_DDK_SUCCESS) {
+        *bytesSent = static_cast<uint32_t>(sent);
         }
         return ret;
-    } catch (const std::bad_alloc&) {
-        return OH_NETWORK_DDK_MEMORY_ERROR;
-    }
 }
 
 int32_t OH_Network_RegisterRxCallback(Network_Device* dev,

@@ -375,7 +375,7 @@ typedef struct ScsiPeripheral_VerifyRequest {
 
 /**
  * @brief Read16 和 Write16 的请求参数。
- * @since 16
+ * @since 26.1.0
  */
 typedef struct ScsiPeripheral_IO16Request {
     /** 64 位起始逻辑块地址。 */
@@ -396,7 +396,7 @@ typedef struct ScsiPeripheral_IO16Request {
 
 /**
  * @brief ReadCapacity16 容量查询参数。
- * @since 16
+ * @since 26.1.0
  */
 typedef struct ScsiPeripheral_ReadCapacity16Request {
     /** 命令控制字节。 */
@@ -407,7 +407,7 @@ typedef struct ScsiPeripheral_ReadCapacity16Request {
 
 /**
  * @brief ReadCapacity16 返回的容量字段。
- * @since 16
+ * @since 26.1.0
  */
 typedef struct ScsiPeripheral_Capacity16Info {
     /** 64 位最后逻辑块地址；总块数由应用按该值加一计算。 */
@@ -418,7 +418,7 @@ typedef struct ScsiPeripheral_Capacity16Info {
 
 /**
  * @brief Verify16 无数据阶段校验参数。
- * @since 16
+ * @since 26.1.0
  */
 typedef struct ScsiPeripheral_Verify16Request {
     /** 64 位起始逻辑块地址。 */
@@ -435,7 +435,7 @@ typedef struct ScsiPeripheral_Verify16Request {
 
 /**
  * @brief 逻辑单元缓存同步请求参数。
- * @since 16
+ * @since 26.1.0
  */
 typedef struct ScsiPeripheral_SyncCacheRequest {
     /** 缓存同步命令第 1 字节；第 1 位为 IMMED，第 2 位为设备支持时使用的 SYNC_NV。 */
@@ -448,7 +448,7 @@ typedef struct ScsiPeripheral_SyncCacheRequest {
 
 /**
  * @brief Unmap 逻辑块空间释放参数。
- * @since 16
+ * @since 26.1.0
  */
 typedef struct ScsiPeripheral_UnmapRequest {
     /** 命令第 1 字节，第 0 位为 ANCHOR。 */
@@ -463,7 +463,7 @@ typedef struct ScsiPeripheral_UnmapRequest {
 
 /**
  * @brief 设备启动、停止、介质装载或弹出请求参数。
- * @since 16
+ * @since 26.1.0
  */
 typedef struct ScsiPeripheral_StartStopRequest {
     /** 命令第 1 字节，第 0 位 IMMED 控制是否立即返回。 */

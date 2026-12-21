@@ -23,6 +23,10 @@
  * 设备读写及相关命令操作。
  * @note 命令类接口同步返回；成功码表示请求及响应正常传递，设备执行结果由应用读取 response 判断。
  *
+ * @note Applications must serialize Init and Release with all other module operations; finish in-flight
+ * calls before either changes the module connection. Close and memory-map destruction must not race
+ * with calls using the same handle or mapping. The library does not manage application object lifetimes.
+ *
  * @syscap SystemCapability.Driver.SCSI.Extension
  * @since 16
  */
@@ -340,7 +344,7 @@ int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseD
  *         {@link SCSIPERIPHERAL_DDK_IO_ERROR} 主机侧设备收发或 I/O 操作失败。
  *         {@link SCSIPERIPHERAL_DDK_TIMEOUT} 命令传输超时。
  *         {@link SCSIPERIPHERAL_DDK_INVALID_OPERATION} 当前状态不允许该操作。
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_ScsiPeripheral_ReadCapacity16(ScsiPeripheral_Device *dev,
     const ScsiPeripheral_ReadCapacity16Request *request,
@@ -364,7 +368,7 @@ int32_t OH_ScsiPeripheral_ReadCapacity16(ScsiPeripheral_Device *dev,
  *         {@link SCSIPERIPHERAL_DDK_IO_ERROR} 主机侧设备收发或 I/O 操作失败。
  *         {@link SCSIPERIPHERAL_DDK_TIMEOUT} 命令传输超时。
  *         {@link SCSIPERIPHERAL_DDK_INVALID_OPERATION} 当前状态不允许该操作。
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_ScsiPeripheral_Read16(ScsiPeripheral_Device *dev,
     const ScsiPeripheral_IO16Request *request,
@@ -387,7 +391,7 @@ int32_t OH_ScsiPeripheral_Read16(ScsiPeripheral_Device *dev,
  *         {@link SCSIPERIPHERAL_DDK_IO_ERROR} 主机侧设备收发或 I/O 操作失败。
  *         {@link SCSIPERIPHERAL_DDK_TIMEOUT} 命令传输超时。
  *         {@link SCSIPERIPHERAL_DDK_INVALID_OPERATION} 当前状态不允许该操作。
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_ScsiPeripheral_Write16(ScsiPeripheral_Device *dev,
     const ScsiPeripheral_IO16Request *request,
@@ -409,7 +413,7 @@ int32_t OH_ScsiPeripheral_Write16(ScsiPeripheral_Device *dev,
  *         {@link SCSIPERIPHERAL_DDK_IO_ERROR} 主机侧设备收发或 I/O 操作失败。
  *         {@link SCSIPERIPHERAL_DDK_TIMEOUT} 命令传输超时。
  *         {@link SCSIPERIPHERAL_DDK_INVALID_OPERATION} 当前状态不允许该操作。
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_ScsiPeripheral_Verify16(ScsiPeripheral_Device *dev,
     const ScsiPeripheral_Verify16Request *request,
@@ -431,7 +435,7 @@ int32_t OH_ScsiPeripheral_Verify16(ScsiPeripheral_Device *dev,
  *         {@link SCSIPERIPHERAL_DDK_IO_ERROR} 主机侧设备收发或 I/O 操作失败。
  *         {@link SCSIPERIPHERAL_DDK_TIMEOUT} 命令传输超时。
  *         {@link SCSIPERIPHERAL_DDK_INVALID_OPERATION} 当前状态不允许该操作。
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_ScsiPeripheral_SynchronizeCache(ScsiPeripheral_Device *dev,
     const ScsiPeripheral_SyncCacheRequest *request,
@@ -453,7 +457,7 @@ int32_t OH_ScsiPeripheral_SynchronizeCache(ScsiPeripheral_Device *dev,
  *         {@link SCSIPERIPHERAL_DDK_IO_ERROR} 主机侧设备收发或 I/O 操作失败。
  *         {@link SCSIPERIPHERAL_DDK_TIMEOUT} 命令传输超时。
  *         {@link SCSIPERIPHERAL_DDK_INVALID_OPERATION} 当前状态不允许该操作。
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_ScsiPeripheral_Unmap(ScsiPeripheral_Device *dev,
     const ScsiPeripheral_UnmapRequest *request,
@@ -475,7 +479,7 @@ int32_t OH_ScsiPeripheral_Unmap(ScsiPeripheral_Device *dev,
  *         {@link SCSIPERIPHERAL_DDK_IO_ERROR} 主机侧设备收发或 I/O 操作失败。
  *         {@link SCSIPERIPHERAL_DDK_TIMEOUT} 命令传输超时。
  *         {@link SCSIPERIPHERAL_DDK_INVALID_OPERATION} 当前状态不允许该操作。
- * @since 16
+ * @since 26.1.0
  */
 int32_t OH_ScsiPeripheral_StartStopUnit(ScsiPeripheral_Device *dev,
     const ScsiPeripheral_StartStopRequest *request, ScsiPeripheral_Response *response);

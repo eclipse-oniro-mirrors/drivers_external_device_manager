@@ -22,117 +22,117 @@ namespace {
 class DdkAudioEmulatorTest : public testing::Test {};
 } // namespace
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Init_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Init_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Init(), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Init(), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Release_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Release_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Release(), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Release(), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Open_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Open_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Open(0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Open(0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Close_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Close_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Close(nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Close(nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_StartPlay_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_StartPlay_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_StartPlay(nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_StartPlay(nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_StopPlay_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_StopPlay_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_StopPlay(nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_StopPlay(nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_StartCapture_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_StartCapture_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_StartCapture(nullptr, nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_StartCapture(nullptr, nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_StopCapture_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_StopCapture_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_StopCapture(nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_StopCapture(nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Write_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Write_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Write(nullptr, nullptr, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Write(nullptr, nullptr, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Read_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Read_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Read(nullptr, nullptr, 0, nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Read(nullptr, nullptr, 0, nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_SetVolume_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_SetVolume_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_SetVolume(nullptr, 0, 0, 0), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_SetVolume(nullptr, 0, 0, 0), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_GetVolume_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_GetVolume_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_GetVolume(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_GetVolume(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_SetMute_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_SetMute_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_SetMute(nullptr, 0, 0, false), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_SetMute(nullptr, 0, 0, false), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_GetMute_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_GetMute_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_GetMute(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_GetMute(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_GetVolumeRange_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_GetVolumeRange_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_GetVolumeRange(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_GetVolumeRange(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_GetControlCapabilities_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_GetControlCapabilities_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_GetControlCapabilities(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_GetControlCapabilities(nullptr, 0, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Drain_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Drain_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Drain(nullptr, 0), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Drain(nullptr, 0), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_Flush_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_Flush_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_Flush(nullptr, 0), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_Flush(nullptr, 0), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_SendVendorRequest_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_SendVendorRequest_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_SendVendorRequest(nullptr, 0, 0, 0, 0, nullptr, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_SendVendorRequest(nullptr, 0, 0, 0, 0, nullptr, 0, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_GetConfigParamsList_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_GetConfigParamsList_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_GetConfigParamsList(nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_GetConfigParamsList(nullptr, nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_SetConfigParams_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_SetConfigParams_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_SetConfigParams(nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_SetConfigParams(nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_GetClockSources_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_GetClockSources_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_GetClockSources(nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_GetClockSources(nullptr, nullptr, nullptr), AUDIO_DDK_INVALID_OPERATION);
 }
 
-HWTEST_F(DdkAudioEmulatorTest, OH_Audio_SetClockSource_Emulator_001, TestSize.Level1)
+HWTEST_F(DdkAudioEmulatorTest, OH_AudioDdk_SetClockSource_Emulator_001, TestSize.Level1)
 {
-    EXPECT_EQ(OH_Audio_SetClockSource(nullptr, 0), AUDIO_DDK_INVALID_OPERATION);
+    EXPECT_EQ(OH_AudioDdk_SetClockSource(nullptr, 0), AUDIO_DDK_INVALID_OPERATION);
 }

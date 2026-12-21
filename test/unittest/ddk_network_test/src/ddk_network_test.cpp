@@ -34,7 +34,22 @@ void *operator new(std::size_t n, const std::nothrow_t &) noexcept {
     }
 }
 // 编译完整客户端源文件，使连接身份和回调生命周期获得真实分支统计。
+#include <pthread.h>
+#include <cerrno>
+namespace {
+thread_local int g_threadCreateError = 0;
+int TestThreadCreate(pthread_t* thread, const pthread_attr_t* attributes,
+    void* (*entry)(void*), void* context)
+{
+    if (g_threadCreateError != 0) {
+        return g_threadCreateError;
+    }
+    return pthread_create(thread, attributes, entry, context);
+}
+}
+#define pthread_create TestThreadCreate
 #include "network_ddk_api.cpp"
+#undef pthread_create
 #undef INetworkPeripheralDdk
 #undef hdi_objcast
 class NetworkDdkTest : public Test {
@@ -640,4 +655,21 @@ HWTEST_F(NetworkDdkTest, TwoSubscriptionsNotifyOnceOnDeath, TestSize.Level1)
     EXPECT_EQ(rxDone.get(), OH_NETWORK_DDK_SERVICE_ERROR);
     EXPECT_EQ(linkDone.get(), OH_NETWORK_DDK_SERVICE_ERROR);
     EXPECT_TRUE(g_connection->listeners.empty());
+}
+
+HWTEST_F(NetworkDdkTest, ThreadCreationFailureRemovesListenerAndReturnsCode, TestSize.Level1)
+{
+    EXPECT_CALL(*mock.GetRefPtr(), SubscribeRx(_, _)).Times(0);
+    EXPECT_CALL(*mock.GetRefPtr(), SubscribeLink(_)).Times(0);
+    int calls = 0;
+    for (int error : {ENOMEM, EAGAIN, EPERM}) {
+        g_threadCreateError = error;
+        int32_t expected = error == ENOMEM ? OH_NETWORK_DDK_MEMORY_ERROR : OH_NETWORK_DDK_IO_ERROR;
+        EXPECT_EQ(OH_Network_RegisterRxCallback(&dev, Rx, Error, &calls), expected);
+        EXPECT_TRUE(g_connection->listeners.empty());
+        EXPECT_EQ(OH_Network_RegisterLinkCallback(&dev, Link, Error, &calls), expected);
+        EXPECT_TRUE(g_connection->listeners.empty());
+    }
+    g_threadCreateError = 0;
+    EXPECT_EQ(calls, 0);
 }

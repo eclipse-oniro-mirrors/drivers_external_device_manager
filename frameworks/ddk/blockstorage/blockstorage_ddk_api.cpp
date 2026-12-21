@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 HiHope Open Source Organization .
+ * Copyright (C) 2026 HiHope Open Source Organization.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -254,7 +254,10 @@ int32_t OH_BlockStorage_Init(void)
     if (result != OH_BLOCKSTORAGE_DDK_SUCCESS) {
         return result;
     }
-    auto connection = std::make_shared<BlockStorageConnection>();
+    std::shared_ptr<BlockStorageConnection> connection(new (std::nothrow) BlockStorageConnection());
+    if (connection == nullptr) {
+        return OH_BLOCKSTORAGE_DDK_MEMORY_ERROR;
+    }
     auto &registration = connection->registration;
     registration.remote = std::move(remote);
     registration.recipient = new (std::nothrow) BlockStorageDeathRecipient(connection);
@@ -458,14 +461,17 @@ static int32_t TransferMappedBlocks(BlockStorage_Device *dev, uint64_t lba, uint
     }
     auto *payload = data->address + data->offset;
     if (!isRead && dev->cryptoCbSet && dev->cryptoCb.encrypt != nullptr) {
-        std::vector<uint8_t> encrypted(data->bufferLength);
+        std::unique_ptr<uint8_t[]> encrypted(new (std::nothrow) uint8_t[data->bufferLength]);
+        if (encrypted == nullptr) {
+            return OH_BLOCKSTORAGE_DDK_MEMORY_ERROR;
+        }
         uint32_t actual = 0;
-        result = dev->cryptoCb.encrypt(payload, data->bufferLength, encrypted.data(),
-            data->bufferLength, &actual, lba, dev->cryptoCb.context);
+        result = dev->cryptoCb.encrypt(
+            payload, data->bufferLength, encrypted.get(), data->bufferLength, &actual, lba, dev->cryptoCb.context);
         if (result != 0 || actual != data->bufferLength) {
             return OH_BLOCKSTORAGE_DDK_CRYPTO_ERROR;
         }
-        if (memcpy_s(payload, data->bufferLength, encrypted.data(), actual) != EOK) {
+        if (memcpy_s(payload, data->bufferLength, encrypted.get(), actual) != EOK) {
             return OH_BLOCKSTORAGE_DDK_MEMORY_ERROR;
         }
     }
@@ -486,14 +492,17 @@ static int32_t TransferMappedBlocks(BlockStorage_Device *dev, uint64_t lba, uint
         return OH_BLOCKSTORAGE_DDK_MEMORY_ERROR;
     }
     if (isRead && reply.transferredLength != 0 && dev->cryptoCbSet && dev->cryptoCb.decrypt != nullptr) {
-        std::vector<uint8_t> decrypted(reply.transferredLength);
+        std::unique_ptr<uint8_t[]> decrypted(new (std::nothrow) uint8_t[reply.transferredLength]);
+        if (decrypted == nullptr) {
+            return OH_BLOCKSTORAGE_DDK_MEMORY_ERROR;
+        }
         uint32_t actual = 0;
-        result = dev->cryptoCb.decrypt(payload, reply.transferredLength, decrypted.data(),
-            reply.transferredLength, &actual, lba, dev->cryptoCb.context);
+        result = dev->cryptoCb.decrypt(payload, reply.transferredLength, decrypted.get(), reply.transferredLength,
+            &actual, lba, dev->cryptoCb.context);
         if (result != 0 || actual != reply.transferredLength) {
             return OH_BLOCKSTORAGE_DDK_CRYPTO_ERROR;
         }
-        if (memcpy_s(payload, data->bufferLength, decrypted.data(), actual) != EOK) {
+        if (memcpy_s(payload, data->bufferLength, decrypted.get(), actual) != EOK) {
             return OH_BLOCKSTORAGE_DDK_MEMORY_ERROR;
         }
     }

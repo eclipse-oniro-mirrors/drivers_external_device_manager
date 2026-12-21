@@ -17,20 +17,20 @@
  * @addtogroup AudioDDK
  * @{
  *
- * @brief 提供 USB 音频 DDK 接口及所需类型、宏和数据结构。
+ * @brief Provides USB audio DDK interfaces, types, macros, and data structures.
  *
- * @since 16
+ * @since 26.1.0
  */
 
 /**
  * @file audio_ddk_api.h
  *
- * @brief 声明供 USB 主机访问音频设备的公开接口。
+ * @brief Declares public interfaces for accessing USB audio devices from a USB host.
  *
  * @kit DriverDevelopmentKit
  * @library libaudio_ddk.z.so
  * @syscap SystemCapability.Driver.Audio.Extension
- * @since 16
+ * @since 26.1.0
  */
 
 #ifndef AUDIO_DDK_API_H
@@ -44,523 +44,534 @@ extern "C" {
 #endif
 
 /**
- * @brief 初始化 Audio DDK。
+ * @brief Initializes the Audio DDK.
  *
- * 重复调用会重新校验模块权限并复用已有连接。
- * 只有服务初始化和死亡监听登记均成功，才发布本次代理连接。
+ * Repeated calls verify module permission again and reuse an existing connection.
+ * The proxy is published only after service initialization and death-recipient registration succeed.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块初始化失败。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_MEMORY_ERROR} 内存不足。
- * @since 16
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INIT_ERROR} Module initialization failed.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} Insufficient memory.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Init(void);
+int32_t OH_AudioDdk_Init(void);
 
 /**
- * @brief 释放 Audio DDK 模块连接。
+ * @brief Releases the Audio DDK connection.
  *
- * 结束本地连接并注销服务死亡监听，返回服务调用结果；服务调用失败时同样完成本地连接清理。
- * 调用前，应用先完成各方向停流和所有设备的 Close。
+ * Removes the local connection and death recipient even if the service call fails; returns the service result.
+ * Stop streaming in both directions and close all devices before calling this function.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- * @since 16
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Release(void);
+int32_t OH_AudioDdk_Release(void);
 
 /**
- * @brief 按 deviceId 打开 USB 音频设备。
+ * @brief Exclusively opens a USB audio device identified by deviceId.
  *
- * 整台设备独占使用。同一 deviceId 正在打开、已打开或尚未完成回收时，
- * 重复打开返回 {@link AUDIO_DDK_INVALID_OPERATION}。成功后通过 dev 交付句柄，失败时 *dev 保持调用前的值。
+ * The entire device is exclusively owned. If the same deviceId is opening, open, or awaiting cleanup,
+ * a repeated Open returns AUDIO_DDK_INVALID_OPERATION. Success sets *dev; failure leaves *dev unchanged.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param deviceId 待操作设备的标识。
- * @param interfaceIndex 首次申请占用的接口编号。
- * @param dev 设备句柄。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 为空。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备已打开或尚未完成资源回收。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_MEMORY_ERROR} 内存不足。
- *         {@link AUDIO_DDK_IO_ERROR} 设备输入输出失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 未找到设备或接口。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 设备没有可识别的播放或采集等时端点。
- * @since 16
+ * @param deviceId Identifier of the target device.
+ * @param interfaceIndex Interface number initially claimed.
+ * @param dev Device handle.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example a null dev pointer.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is already open or resource cleanup is pending.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} Insufficient memory.
+ *         {@link AUDIO_DDK_IO_ERROR} Device I/O failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device or interface was not found.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The device has no identifiable playback or capture isochronous endpoint.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Open(uint64_t deviceId, uint8_t interfaceIndex, Audio_Device **dev);
+int32_t OH_AudioDdk_Open(uint64_t deviceId, uint8_t interfaceIndex, Audio_Device** dev);
 
 /**
- * @brief 关闭 USB 音频设备。
+ * @brief Closes a USB audio device.
  *
- * 成功后销毁本地句柄并将 *dev 置空。服务仍持有资源时保留 *dev，供应用再次 Close。
- * 原服务连接已确认死亡时，仅释放本地句柄并返回本地清理结果。
- * 关闭内部会停止录音交付并唤醒在途读取，成功返回后不再执行本连接的应用回调。
+ * Success destroys the local handle and clears *dev. Keep *dev and retry Close if the service still holds resources.
+ * If the original service connection is confirmed dead, releases only the local handle and returns that result.
+ * Stops capture delivery and wakes pending reads; no application callback remains active after successful Close.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功，或服务已无归属本进程的该设备资源。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 或 *dev 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败，或原连接已被后续 Init 替换。
- *         {@link AUDIO_DDK_IO_ERROR} 设备输入输出失败。
- *         {@link AUDIO_DDK_TIMEOUT} 服务未在等待窗口内完成资源回收。
- * @since 16
+ * @param dev Device handle.
+ * @return {@link AUDIO_DDK_SUCCESS} Cleanup succeeded or the service holds no resources for this process and device.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example dev or *dev is null.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Service communication failed or a later Init replaced the original connection.
+ *         {@link AUDIO_DDK_IO_ERROR} Device I/O failed.
+ *         {@link AUDIO_DDK_TIMEOUT} Service resource cleanup did not finish within the wait window.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Close(Audio_Device **dev);
+int32_t OH_AudioDdk_Close(Audio_Device** dev);
 
 /**
- * @brief 查询设备与本版 DDK 共同支持的音频配置。
+ * @brief Queries integer PCM configurations supported by both the device and this DDK.
  *
- * 只返回设备真实声明且本版支持的整数 PCM 配置。调用成功后最多写入 32 项；
- * 返回项数少于 32 时，下一项 sampleRate 为 0；调用失败时输出列表保持原值。
+ * Only configurations actually declared by the device and supported by this DDK are returned.
+ * Use count to query capacity and receive the number of entries. No sentinel or truncation is used.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param list 调用方提供的输出数组，容量至少 32 项。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 或 list 为空。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 设备没有本版支持的 PCM 配置。
- * @since 16
+ * @param dev Device handle.
+ * @param list Output array, or NULL with *count == 0 to query the required capacity.
+ * @param count Non-null in/out entry count: input array capacity, output required/returned entry count.
+ * A capacity query writes no entries. An undersized array is not modified; *count receives the required capacity.
+ * On other failures, neither the output array nor *count is modified. No sentinel entry is written.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} dev or count is null, or list is null with a nonzero input count.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The device has no supported integer PCM configuration.
+ *         {@link AUDIO_DDK_BUFFER_TOO_SMALL} The array is too small; *count receives the required capacity.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} The result count cannot be represented by uint32_t.
+ * @since 26.1.0
  */
-int32_t OH_Audio_GetConfigParamsList(Audio_Device *dev, AudioParamsInfo *list);
+int32_t OH_AudioDdk_GetConfigParamsList(Audio_Device* dev, AudioParamsInfo* list, uint32_t* count);
 
 /**
- * @brief 选择设备真实配置路径并准备本地资源。
+ * @brief Selects a device configuration and prepares local resources.
  *
- * 按设备能力匹配配置，设置采样率和接口备用设置，准备所选方向的资源。
- * 配置成功后保存当前配置；修改设备期间发生失败时返回实际错误。
- * 切换 PCM 格式前，应用先停止受影响的流，并消费完旧数据或调用 Flush 丢弃旧数据。
+ * Matches device capabilities, sets the sample rate and alternate setting, and prepares the selected direction.
+ * Saves the configuration on success; returns the actual error if changing device settings fails.
+ * Before changing PCM format, stop the affected stream and consume its old data or discard it using Flush.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param params 待选择的完整配置，忽略 maxPacketSize 输入。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数无效。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 设备配置失败。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 设备不支持该配置。
- * @since 16
+ * @param dev Device handle.
+ * @param params Complete target configuration; the input maxPacketSize is ignored.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} Device configuration failed.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The device does not support this configuration.
+ * @since 26.1.0
  */
-int32_t OH_Audio_SetConfigParams(Audio_Device *dev, const AudioParamsInfo *params);
+int32_t OH_AudioDdk_SetConfigParams(Audio_Device* dev, const AudioParamsInfo* params);
 
 /**
- * @brief 按当前配置启动播放。
+ * @brief Starts playback using the current configuration.
  *
- * 首批所需 USB 传输必须提交成功，否则停止本次启动并返回实际错误。
- * StartPlay 前写入的数据会保留，启动后继续消费；需要显式反馈时先准备反馈接收。
+ * All initially required USB transfers must be submitted successfully; otherwise startup stops with the actual error.
+ * Data queued before StartPlay is retained. Explicit feedback reception is prepared first when required.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 没有有效的播放配置。
- *         {@link AUDIO_DDK_IO_ERROR} USB 传输提交失败。
- *         {@link AUDIO_DDK_MEMORY_ERROR} 内存不足。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 不支持该操作。
- * @since 16
+ * @param dev Device handle.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example a null dev pointer.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} No valid playback configuration exists.
+ *         {@link AUDIO_DDK_IO_ERROR} USB transfer submission failed or the local worker thread could not be created.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} Insufficient memory.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The operation is not supported.
+ * @since 26.1.0
  */
-int32_t OH_Audio_StartPlay(Audio_Device *dev);
+int32_t OH_AudioDdk_StartPlay(Audio_Device* dev);
 
 /**
- * @brief 停止播放及其必要反馈传输。
+ * @brief Stops playback and its required feedback transfers.
  *
- * 停止播放传输，等待提交线程、在途 USB 传输和完成回调退出后返回。
- * 有效配置与未消费数据保留，供后续 StartPlay 继续使用或由 Flush 显式清除。
+ * Waits for the submission thread, pending USB transfers, and completion callbacks to finish.
+ * Retains the valid configuration and unconsumed data for StartPlay or explicit removal by Flush.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_IO_ERROR} 设备输入输出失败。
- *         {@link AUDIO_DDK_TIMEOUT} 传输或回调尚未完成收尾。
- * @since 16
+ * @param dev Device handle.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example a null dev pointer.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_IO_ERROR} Device I/O failed.
+ *         {@link AUDIO_DDK_TIMEOUT} Transfers or callbacks have not finished cleanup.
+ * @since 26.1.0
  */
-int32_t OH_Audio_StopPlay(Audio_Device *dev);
+int32_t OH_AudioDdk_StopPlay(Audio_Device* dev);
 
 /**
- * @brief 同步排空已接受数据并停止所选方向。
+ * @brief Synchronously drains accepted data and stops the selected direction.
  *
- * 播放方向等待已接受 PCM 完成 USB 传输，再停止播放并完成反馈收尾。
- * 采集方向要求先成功 StopCapture，再由客户端交付线程通过回调交完剩余完整帧。
- * 连接与有效配置保留；主动 Read 模式返回 AUDIO_DDK_INVALID_OPERATION。
+ * For playback, waits for accepted PCM data to finish USB transfer, then stops playback and feedback.
+ * For capture, StopCapture must succeed first; the delivery thread then delivers remaining complete frames.
+ * Retains the connection and valid configuration. Active Read mode returns AUDIO_DDK_INVALID_OPERATION.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 方向或设备句柄无效。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 所选方向状态不适用，或采集采用主动 Read。
- *         {@link AUDIO_DDK_IO_ERROR} 排空期间发生传输错误。
- *         {@link AUDIO_DDK_TIMEOUT} 传输或回调尚未完成收尾。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid direction or device handle.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The direction is in an unsuitable state or capture uses active Read mode.
+ *         {@link AUDIO_DDK_IO_ERROR} A transfer error occurred while draining.
+ *         {@link AUDIO_DDK_TIMEOUT} Transfers or callbacks have not finished cleanup.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Drain(Audio_Device *dev, uint8_t direction);
+int32_t OH_AudioDdk_Drain(Audio_Device* dev, uint8_t direction);
 
 /**
- * @brief 清除所选方向的全部待处理数据。
+ * @brief Discards all pending data in the selected direction.
  *
- * 保留连接和有效配置。播放须先停止并确认传输收尾；尚未起流的播放预填数据可直接清除。录音支持运行中同步清空。
- * 清理完成后保留原有运行或停止状态，清理两端待交付数据，采集溢出标志重置为 false。
+ * Retains the connection and configuration. Stop playback and finish transfer cleanup first; prefilled data can be cleared before startup. Running capture can be flushed synchronously.
+ * Preserves the running/stopped state, clears pending data on both sides, and resets capture overflow to false.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 方向或设备句柄无效。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 播放仍在运行或播放传输尚未完成收尾。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid direction or device handle.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} Playback is running or its transfers have not finished cleanup.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Flush(Audio_Device *dev, uint8_t direction);
+int32_t OH_AudioDdk_Flush(Audio_Device* dev, uint8_t direction);
 
 /**
- * @brief 启动采集。
+ * @brief Starts capture.
  *
- * 数据回调与错误回调须同时为空或同时非空：同时为空选择主动 Read，同时非空选择回调交付。
- * 回调函数由客户端交付线程串行调用，引用保留至下次 StartCapture 更新或 Close 释放句柄。
- * 应用应及时返回；回调内的异步处理需自行复制数据。回调可能在 StartCapture 返回前发生。
- * 回调内禁止同步调用 StopCapture、录音 Drain/Flush、Close、Release，控制操作由其他线程执行。
- * 应用回调处理数据或错误后及时返回；需要上述同步收尾操作时，通知控制线程执行。
- * 回调发出通知后即返回，由控制线程独立完成同步接口调用。
+ * Both callbacks must be null for active Read mode or both non-null for callback delivery.
+ * Callbacks run serially on the client delivery thread and remain referenced until the next StartCapture or Close.
+ * Return promptly and copy data before deferring processing. A callback may run before StartCapture returns.
+ * Do not synchronously call StopCapture, capture Drain/Flush, Close, or Release from a callback.
+ * Request a separate control thread to perform blocking or lifecycle operations.
+ * Return after notifying that thread; do not wait for it to complete a synchronous operation.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param dataCallback 采集数据回调；主动 Read 模式传空指针。
- * @param errorCallback 采集错误回调；主动 Read 模式传空指针。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 为空，或两个回调只有一个为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 缺少有效采集配置，或采集正在运行且需要保留本轮回调关联。
- *         {@link AUDIO_DDK_MEMORY_ERROR} 内存不足。
- *         {@link AUDIO_DDK_IO_ERROR} USB 传输提交失败。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 不支持该操作。
- * @since 16
+ * @param dev Device handle.
+ * @param dataCallback Capture data callback; NULL for active Read mode.
+ * @param errorCallback Capture error callback; NULL for active Read mode.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example a null dev or only one null callback.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} No valid capture configuration exists, or running capture must retain its current callback association.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} Insufficient memory.
+ *         {@link AUDIO_DDK_IO_ERROR} USB transfer submission failed or the local worker thread could not be created.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The operation is not supported.
+ * @since 26.1.0
  */
-int32_t OH_Audio_StartCapture(Audio_Device *dev, AudioCaptureCallback dataCallback,
-    AudioCaptureErrorCallback errorCallback);
+int32_t OH_AudioDdk_StartCapture(
+    Audio_Device* dev, AudioCaptureCallback dataCallback, AudioCaptureErrorCallback errorCallback);
 
 /**
- * @brief 停止采集。
+ * @brief Stops capture.
  *
- * 停止 USB 接收，再结束交付线程并等待已进入的应用回调返回。
- * 未读取或未交付的 PCM、回调引用及溢出报告保留，供后续读取、StartCapture 或录音 Drain 使用。
- * 成功返回前等待客户端交付线程及已进入的应用回调退出。
- * 成功后本轮应用回调交付已经结束；失败时保留回调引用。
+ * Stops USB reception, terminates the delivery thread, and waits for active application callbacks to return.
+ * Retains unread or undelivered PCM, callback references, and overflow reporting for Read, StartCapture, or capture Drain.
+ * Waits for the delivery thread and active application callbacks before returning success.
+ * Successful completion ends this callback delivery session; failure retains the callback references.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_IO_ERROR} 设备输入输出失败。
- *         {@link AUDIO_DDK_TIMEOUT} 传输、线程或回调尚未完成收尾。
- * @since 16
+ * @param dev Device handle.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example a null dev pointer.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_IO_ERROR} Device I/O failed.
+ *         {@link AUDIO_DDK_TIMEOUT} Transfers, threads, or callbacks have not finished cleanup.
+ * @since 26.1.0
  */
-int32_t OH_Audio_StopCapture(Audio_Device *dev);
+int32_t OH_AudioDdk_StopCapture(Audio_Device* dev);
 
 /**
- * @brief 向播放队列写入 PCM 数据。
+ * @brief Writes PCM data to the playback queue.
  *
- * 非阻塞调用，单次最多复制并传递 64 KiB 数据；原始 length 仍发送给服务用于帧对齐校验。
- * 原始请求长度须为当前 PCM 帧大小的整数倍；帧对齐校验失败时返回 AUDIO_DDK_INVALID_PARAMETER，接受量为 0。
- * 空间不足时允许部分写入，bytesWritten 表示实际接受量且始终按完整帧对齐。
+ * Nonblocking; copies and transfers at most 64 KiB per call. Sends the original length for frame-alignment checks.
+ * The requested length must be a multiple of the current PCM frame size; otherwise returns AUDIO_DDK_INVALID_PARAMETER with zero accepted bytes.
+ * Partial writes are allowed when space is limited. bytesWritten is always aligned to complete frames.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param data 待提交的 PCM 数据。
- * @param length 原始请求长度，单位为字节。
- * @param bytesWritten 实际接受的字节数。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败、数据未按完整帧对齐，或设备没有有效播放配置。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 播放已因流错误终止。
- * @since 16
+ * @param dev Device handle.
+ * @param data PCM data to submit.
+ * @param length Original requested length in bytes.
+ * @param bytesWritten Actual number of accepted bytes.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, incomplete PCM frames, or no valid playback configuration.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} Playback terminated due to a stream error.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Write(Audio_Device *dev, const uint8_t *data, uint32_t length, uint32_t *bytesWritten);
+int32_t OH_AudioDdk_Write(Audio_Device* dev, const uint8_t* data, uint32_t length, uint32_t* bytesWritten);
 
 /**
- * @brief 读取已采集的 PCM 数据。
+ * @brief Reads captured PCM data.
  *
- * 非阻塞调用，单次最多处理 512 KiB。length 是任意字节数的输出容量，服务按完整 PCM 帧返回数据。
- * 容量不足一帧时，成功返回且 bytesRead 为 0。采集异常终止后先交付有效尾部，耗尽后再返回终止错误。
- * 正常 StopCapture 后读取空队列，成功返回且 bytesRead 为 0。overflow 报告上次报告后是否丢弃过完整帧。
+ * Nonblocking; handles at most 512 KiB per call. length is a byte capacity; the service returns complete PCM frames.
+ * If capacity is smaller than one frame, succeeds with bytesRead == 0. After abnormal termination, valid tail data is delivered before the terminal error.
+ * An empty queue after normal StopCapture succeeds with bytesRead == 0. overflow reports complete frames discarded since the last report.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param data 输出 PCM 缓冲区。
- * @param length 输出缓冲区容量，单位为字节。
- * @param bytesRead 实际交付字节数，按完整 PCM 帧对齐。
- * @param overflow 上次报告后发生过采集溢出时为 true。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev、data、bytesRead、overflow 为空，或 length 为 0。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_MEMORY_ERROR} 接收数据复制失败。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 本次打开尚未建立可读取的采集数据。
- *         {@link AUDIO_DDK_IO_ERROR} 采集因传输错误终止。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 采集因设备失联终止。
- *         {@link AUDIO_DDK_TIMEOUT} 采集因传输超时终止。
- * @since 16
+ * @param dev Device handle.
+ * @param data Output PCM buffer.
+ * @param length Output buffer capacity in bytes.
+ * @param bytesRead Actual delivered bytes, aligned to complete PCM frames.
+ * @param overflow True if capture overflow occurred since the last report.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example null dev/data/bytesRead/overflow or zero length.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} Copying received data failed.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} No readable capture data has been established during this Open session.
+ *         {@link AUDIO_DDK_IO_ERROR} Capture terminated due to a transfer error.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} Capture terminated because the device disconnected.
+ *         {@link AUDIO_DDK_TIMEOUT} Capture terminated due to transfer timeout.
+ * @since 26.1.0
  */
-int32_t OH_Audio_Read(Audio_Device *dev, uint8_t *data, uint32_t length, uint32_t *bytesRead,
-    bool *overflow);
+int32_t OH_AudioDdk_Read(Audio_Device* dev, uint8_t* data, uint32_t length, uint32_t* bytesRead, bool* overflow);
 
 /**
- * @brief 设置指定方向和控制声道的设备音量。
+ * @brief Sets device volume for a direction and control channel.
  *
- * volume 使用 UAC 定点值，单位为 1/256 dB；AUDIO_VOLUME_NEGATIVE_INFINITY 表示协议值 0x8000。
- * 将调用方提供的定点值按协议编码后发送到所选控制单元，返回本次控制传输结果。
- * 百分比映射、量程和步进选择由调用方处理，静音通过对应接口设置。
+ * volume uses UAC fixed-point units of 1/256 dB; AUDIO_VOLUME_NEGATIVE_INFINITY represents protocol value 0x8000.
+ * Encodes and sends the supplied value to the selected control unit and returns the control-transfer result.
+ * The caller handles percentage conversion, range, and step selection. Set mute through the corresponding API.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @param channel 控制声道：0 为主控，1～N 为对应逻辑声道。
- * @param volume UAC 定点音量，单位为 1/256 dB。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 控制传输失败。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 所选目标没有可写音量控制。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @param channel Control channel: 0 for master, 1 through N for logical channels.
+ * @param volume UAC fixed-point volume in units of 1/256 dB.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example a null dev pointer.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} The control transfer failed.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The selected target has no writable volume control.
+ * @since 26.1.0
  */
-int32_t OH_Audio_SetVolume(Audio_Device *dev, uint8_t direction, uint8_t channel, int16_t volume);
+int32_t OH_AudioDdk_SetVolume(Audio_Device* dev, uint8_t direction, uint8_t channel, int16_t volume);
 
 /**
- * @brief 读取指定方向和控制声道的当前设备音量。
+ * @brief Reads device volume for a direction and control channel.
  *
- * 返回设备实际提供的 UAC 定点音量，单位为 1/256 dB。输出仅在调用成功时有效；静音状态由 GetMute 读取。
+ * Returns the device's UAC fixed-point value in 1/256 dB. Output is valid only on success; use GetMute for mute status.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @param channel 控制声道：0 为主控，1～N 为对应逻辑声道。
- * @param volume 输出音量，单位为 1/256 dB。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 或 volume 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 控制传输失败，或实际长度不符合协议要求。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 所选目标没有可读音量控制。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @param channel Control channel: 0 for master, 1 through N for logical channels.
+ * @param volume Output volume in units of 1/256 dB.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example null dev or volume.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} The control transfer failed or its actual length violates the protocol.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The selected target has no readable volume control.
+ * @since 26.1.0
  */
-int32_t OH_Audio_GetVolume(Audio_Device *dev, uint8_t direction, uint8_t channel, int16_t *volume);
+int32_t OH_AudioDdk_GetVolume(Audio_Device* dev, uint8_t direction, uint8_t channel, int16_t* volume);
 
 /**
- * @brief 设置指定方向和控制声道的静音状态。
+ * @brief Sets mute for a direction and control channel.
  *
- * 将 mute 转换为设备静音控制值并发送到所选目标，保留设备原有音量设置。
+ * Encodes and sends mute to the selected target without changing its existing volume setting.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @param channel 控制声道：0 为主控，1～N 为对应逻辑声道。
- * @param mute true 表示静音，false 表示取消静音。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 控制传输失败。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 所选目标没有可写静音控制。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @param channel Control channel: 0 for master, 1 through N for logical channels.
+ * @param mute True to mute, false to unmute.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example a null dev pointer.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} The control transfer failed.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The selected target has no writable mute control.
+ * @since 26.1.0
  */
-int32_t OH_Audio_SetMute(Audio_Device *dev, uint8_t direction, uint8_t channel, bool mute);
+int32_t OH_AudioDdk_SetMute(Audio_Device* dev, uint8_t direction, uint8_t channel, bool mute);
 
 /**
- * @brief 读取指定方向和控制声道的静音状态。
+ * @brief Reads mute for a direction and control channel.
  *
- * 读取设备返回的静音状态，成功时写入 mute。
+ * Stores the device's mute status in mute on success.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @param channel 控制声道：0 为主控，1～N 为对应逻辑声道。
- * @param mute 输出静音状态。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 或 mute 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 控制传输失败，或实际长度不符合协议要求。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 所选目标没有可读静音控制。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @param channel Control channel: 0 for master, 1 through N for logical channels.
+ * @param mute Output mute status.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example null dev or mute.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} The control transfer failed or its actual length violates the protocol.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} The selected target has no readable mute control.
+ * @since 26.1.0
  */
-int32_t OH_Audio_GetMute(Audio_Device *dev, uint8_t direction, uint8_t channel, bool *mute);
+int32_t OH_AudioDdk_GetMute(Audio_Device* dev, uint8_t direction, uint8_t channel, bool* mute);
 
 /**
- * @brief 查询指定方向和控制声道的真实音量量程。
+ * @brief Queries the actual volume range for a direction and control channel.
  *
- * 本版仅表示单段量程，UAC2 设备返回多段时报告 AUDIO_DDK_NOT_SUPPORTED。
- * 查询失败时返回实际错误；音量和静音读写接口分别依据各自调用结果返回。
+ * Only a single range is representable; multiple UAC2 ranges return AUDIO_DDK_NOT_SUPPORTED.
+ * Returns the actual query error. Volume and mute read/write APIs return their own operation results.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @param channel 控制声道：0 为主控，1～N 为对应逻辑声道。
- * @param range 输出音量量程，仅在成功时有效。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 或 range 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 控制传输失败，或实际长度不符合协议要求。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 所选目标无可用音量量程，或 UAC2 返回多段量程。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @param channel Control channel: 0 for master, 1 through N for logical channels.
+ * @param range Output volume range; valid only on success.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example null dev or range.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} The control transfer failed or its actual length violates the protocol.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} No usable volume range exists or the UAC2 device returned multiple ranges.
+ * @since 26.1.0
  */
-int32_t OH_Audio_GetVolumeRange(Audio_Device *dev, uint8_t direction, uint8_t channel,
-    AudioVolumeRange *range);
+int32_t OH_AudioDdk_GetVolumeRange(Audio_Device* dev, uint8_t direction, uint8_t channel, AudioVolumeRange* range);
 
 /**
- * @brief 查询指定控制目标的音量和静音能力。
+ * @brief Queries volume and mute capabilities for the selected control target.
  *
- * 读取设备描述符中所选方向、声道的音量和静音读写标志，并通过 capabilities 返回。
+ * Returns the descriptor's volume and mute read/write flags for the selected direction and channel.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param direction 方向：0 为播放，1 为采集。
- * @param channel 控制声道：0 为主控，1～N 为对应逻辑声道。
- * @param capabilities 输出控制能力标志，仅在成功时有效。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 或 capabilities 为空。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 无法为所选目标定位唯一功能单元。
- * @since 16
+ * @param dev Device handle.
+ * @param direction Direction: 0 for playback, 1 for capture.
+ * @param channel Control channel: 0 for master, 1 through N for logical channels.
+ * @param capabilities Output control capability flags; valid only on success.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments, for example null dev or capabilities.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} A unique feature unit cannot be located for the selected target.
+ * @since 26.1.0
  */
-int32_t OH_Audio_GetControlCapabilities(Audio_Device *dev, uint8_t direction, uint8_t channel,
-    AudioControlCapabilities *capabilities);
+int32_t OH_AudioDdk_GetControlCapabilities(
+    Audio_Device* dev, uint8_t direction, uint8_t channel, AudioControlCapabilities* capabilities);
 
 /**
- * @brief 发送原始 USB 控制请求。
+ * @brief Sends a vendor-specific USB control request.
  *
- * 请求字段与数据原样传递。requestType 的位 7 决定方向：OUT 发送 data，IN 将响应写入 data。
- * length 的有效范围为 0～65535 字节；零长度传输正常完成时返回成功。
+ * Passes request fields and data unchanged. Bit 7 of requestType selects OUT transmission or IN reception into data.
+ * length ranges from 0 to 65535 bytes. A completed zero-length transfer succeeds.
+ *
+ * Only (requestType & 0x60) == 0x40 is accepted. Standard, class, and reserved request types return
+ * AUDIO_DDK_INVALID_PARAMETER. Direction and recipient are retained.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param requestType USB 建立包的 bmRequestType 字段。
- * @param request USB 建立包的 bRequest 字段。
- * @param value USB 建立包的 wValue 字段。
- * @param index USB 建立包的 wIndex 字段。
- * @param data 按传输方向用作发送或接收的数据缓冲区。
- * @param length 数据阶段长度，单位为字节。
- * @param transferred 实际传输字节数，允许为空指针。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，或 length 超过 65535。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_MEMORY_ERROR} IN 响应数据复制失败。
- *         {@link AUDIO_DDK_IO_ERROR} 控制传输失败。
- * @since 16
+ * @param dev Device handle.
+ * @param requestType USB setup packet bmRequestType.
+ * @param request USB setup packet bRequest.
+ * @param value USB setup packet wValue.
+ * @param index USB setup packet wIndex.
+ * @param data Transmission or reception buffer, according to the transfer direction.
+ * @param length Data-stage length in bytes.
+ * @param transferred Actual number of transferred bytes; may be NULL.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments or length greater than 65535.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} Copying IN response data failed.
+ *         {@link AUDIO_DDK_IO_ERROR} The control transfer failed.
+ * @since 26.1.0
  */
-int32_t OH_Audio_SendVendorRequest(Audio_Device *dev, uint8_t requestType, uint8_t request,
-    uint16_t value, uint16_t index, uint8_t *data, uint32_t length, uint32_t *transferred);
+int32_t OH_AudioDdk_SendVendorRequest(Audio_Device* dev, uint8_t requestType, uint8_t request, uint16_t value,
+    uint16_t index, uint8_t* data, uint32_t length, uint32_t* transferred);
 
 /**
- * @brief 查询设备真实声明的时钟源。
+ * @brief Queries clock sources actually declared by the device.
  *
- * 成功时返回设备真实时钟源的交付数量，范围为 0～32。
- * 正常设备未声明 UAC2 时钟源时返回 0；描述符读取或解析失败时返回对应错误码，输出数组保持原值。
+ * Returns AUDIO_DDK_SUCCESS, including when *count is zero; the return value never carries an entry count.
+ * Descriptor read or parsing failure returns an error and leaves the output array and count unchanged.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param clockSources 调用方提供的输出数组，容量至少 32 项。
- * @return 0～32：实际交付的时钟源数量。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，例如 dev 或 clockSources 为空。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 设备描述符读取失败。
- * @since 16
+ * @param dev Device handle.
+ * @param clockSources Output array, or NULL with *count == 0 to query the required capacity.
+ * @param count Non-null in/out entry count: input array capacity, output required/returned entry count.
+ * A capacity query writes no entries. An undersized array is not modified; *count receives the required capacity.
+ * On other failures, neither the output array nor *count is modified. No sentinel entry is written.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded; *count receives the number of clock sources.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} dev or count is null, or clockSources is null with a nonzero input count.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} Reading device descriptors failed.
+ *         {@link AUDIO_DDK_BUFFER_TOO_SMALL} The array is too small; *count receives the required capacity.
+ *         {@link AUDIO_DDK_MEMORY_ERROR} The result count cannot be represented by uint32_t.
+ * @since 26.1.0
  */
-int32_t OH_Audio_GetClockSources(Audio_Device *dev, AudioClockSourceInfo *clockSources);
+int32_t OH_AudioDdk_GetClockSources(Audio_Device* dev, AudioClockSourceInfo* clockSources, uint32_t* count);
 
 /**
- * @brief 通过真实连接的时钟选择器输入选择时钟源。
+ * @brief Selects a clock source through an actually connected clock-selector input.
  *
- * 解析设备终端和时钟选择器的连接，将 Clock Source ID 映射到对应输入序号，并按需发送切换请求。
- * 成功表示设备接受了所请求路径；音频流参数通过 OH_Audio_SetConfigParams 设置。
+ * Resolves terminal and selector connections, maps the source ID to an input index, and switches it as required.
+ * Success means the device accepted the requested path. Set stream parameters with OH_AudioDdk_SetConfigParams.
  *
  * @permission ohos.permission.ACCESS_DDK_AUDIO
- * @param dev 设备句柄。
- * @param clockId 由 OH_Audio_GetClockSources 返回的真实时钟源 ID。
- * @return {@link AUDIO_DDK_SUCCESS} 操作成功。
- *         {@link AUDIO_DDK_NO_PERM} 权限校验失败。
- *         {@link AUDIO_DDK_INVALID_PARAMETER} 参数校验失败，或请求的时钟源不存在。
- *         {@link AUDIO_DDK_INIT_ERROR} 模块尚未初始化。
- *         {@link AUDIO_DDK_SERVICE_ERROR} 与 DDK 服务通信失败。
- *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} 设备未打开。
- *         {@link AUDIO_DDK_INVALID_OPERATION} 设备正在关闭。
- *         {@link AUDIO_DDK_IO_ERROR} 时钟选择器控制传输失败。
- *         {@link AUDIO_DDK_NOT_SUPPORTED} 无法定位真实连接的选择器输入。
- * @since 16
+ * @param dev Device handle.
+ * @param clockId Actual clock source ID returned by OH_AudioDdk_GetClockSources.
+ * @return {@link AUDIO_DDK_SUCCESS} The operation succeeded.
+ *         {@link AUDIO_DDK_NO_PERM} Permission verification failed.
+ *         {@link AUDIO_DDK_INVALID_PARAMETER} Invalid arguments or the requested clock source does not exist.
+ *         {@link AUDIO_DDK_INIT_ERROR} The module has not been initialized.
+ *         {@link AUDIO_DDK_SERVICE_ERROR} Communication with the DDK service failed.
+ *         {@link AUDIO_DDK_DEVICE_NOT_FOUND} The device is not open.
+ *         {@link AUDIO_DDK_INVALID_OPERATION} The device is closing.
+ *         {@link AUDIO_DDK_IO_ERROR} Clock-selector control transfer failed.
+ *         {@link AUDIO_DDK_NOT_SUPPORTED} An actually connected selector input cannot be located.
+ * @since 26.1.0
  */
-int32_t OH_Audio_SetClockSource(Audio_Device *dev, uint8_t clockId);
+int32_t OH_AudioDdk_SetClockSource(Audio_Device* dev, uint8_t clockId);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif // 结束头文件保护：AUDIO_DDK_API_H
+#endif // AUDIO_DDK_API_H

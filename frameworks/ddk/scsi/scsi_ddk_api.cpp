@@ -16,7 +16,7 @@
 #include "scsi_peripheral_api.h"
 #include "scsi_peripheral_types.h"
 
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
+#if defined(ENABLE_EXTERNAL_DEVICE_DDK_SERVICE) && !defined(IS_EMULATOR)
 
 #include <atomic>
 #include <cerrno>
@@ -36,14 +36,14 @@
 
 #include "edm_errors.h"
 #include "hilog_wrapper.h"
-#include "v1_0/scsi_peripheral_ddk_proxy.h"
+#include "v2_0/scsi_peripheral_ddk_proxy.h"
 
 using namespace OHOS;
 using namespace OHOS::ExternalDeviceManager;
 namespace {
 using OHOS::HDI::ServiceManager::V1_0::IServiceManager;
-using OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk;
-using OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralDdkProxy;
+using OHOS::HDI::Usb::ScsiDdk::V2_0::IScsiPeripheralDdk;
+using OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralDdkProxy;
 
 struct DeathRecipientRegistration {
     // 登记监听时的原远端对象，注销时仍使用同一对象。
@@ -235,8 +235,8 @@ static bool CopyDataToArray(const std::vector<uint8_t> &data, char *arr, uint32_
 }
 
 // 先验证有效 Sense 长度并在临时结构中完成复制，通过后再交付完整响应。
-static int32_t CopyResponse(const OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse &srcResp,
-    ScsiPeripheral_Response *desResp)
+static int32_t CopyResponse(
+    const OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse& srcResp, ScsiPeripheral_Response* desResp)
 {
     ScsiPeripheral_Response response{};
     const size_t senseLength = srcResp.sbLenWr;
@@ -261,8 +261,8 @@ static int32_t CopyResponse(const OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralR
 }
 
 // 复制命令响应，并在复制成功后回填映射的实际传输长度。
-static int32_t CopyMappedResponse(const OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse &hdiResponse,
-    ScsiPeripheral_DeviceMemMap &mapping, ScsiPeripheral_Response *response)
+static int32_t CopyMappedResponse(const OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse& hdiResponse,
+    ScsiPeripheral_DeviceMemMap& mapping, ScsiPeripheral_Response* response)
 {
     int32_t result = CopyResponse(hdiResponse, response);
     if (result == SCSIPERIPHERAL_DDK_SUCCESS) {
@@ -278,8 +278,8 @@ static bool IsMappingSizeValid(size_t size)
         size <= static_cast<size_t>(std::numeric_limits<off_t>::max());
 }
 
-static void ToHdi(const ScsiPeripheral_IORequest *request,
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIORequest &hdiRequest)
+static void ToHdi(
+    const ScsiPeripheral_IORequest* request, OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIORequest& hdiRequest)
 {
     hdiRequest.lbAddress = request->lbAddress;
     hdiRequest.transferLength = request->transferLength;
@@ -549,10 +549,10 @@ int32_t OH_ScsiPeripheral_TestUnitReady(ScsiPeripheral_Device *dev, ScsiPeripher
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralTestUnitReadyRequest hdiRequest{};
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralTestUnitReadyRequest hdiRequest {};
     hdiRequest.control = request->control;
     hdiRequest.timeout = request->timeout;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -578,7 +578,7 @@ int32_t OH_ScsiPeripheral_Inquiry(ScsiPeripheral_Device *dev, ScsiPeripheral_Inq
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralInquiryRequest hdiInquiryRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralInquiryRequest hdiInquiryRequest;
     hdiInquiryRequest.pageCode = request->pageCode;
     hdiInquiryRequest.allocationLength = request->allocationLength;
     hdiInquiryRequest.control = request->control;
@@ -587,11 +587,11 @@ int32_t OH_ScsiPeripheral_Inquiry(ScsiPeripheral_Device *dev, ScsiPeripheral_Inq
     hdiInquiryRequest.offset = inquiryInfo->data->offset;
     hdiInquiryRequest.timeout = request->timeout;
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralInquiryInfo hdiInquiryInfo;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralInquiryInfo hdiInquiryInfo;
     hdiInquiryInfo.idVendor.resize(SCSIPERIPHERAL_VENDOR_ID_LEN);
     hdiInquiryInfo.idProduct.resize(sizeof(inquiryInfo->idProduct));
     hdiInquiryInfo.revProduct.resize(sizeof(inquiryInfo->revProduct));
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -634,13 +634,13 @@ int32_t OH_ScsiPeripheral_ReadCapacity10(ScsiPeripheral_Device *dev, ScsiPeriphe
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralReadCapacityRequest hdiRequest{};
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralReadCapacityRequest hdiRequest {};
     hdiRequest.lbAddress = request->lbAddress;
     hdiRequest.control = request->control;
     hdiRequest.byte8 = request->byte8;
     hdiRequest.timeout = request->timeout;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralCapacityInfo hdiCapacityInfo;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralCapacityInfo hdiCapacityInfo;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -670,12 +670,12 @@ int32_t OH_ScsiPeripheral_RequestSense(ScsiPeripheral_Device *dev, ScsiPeriphera
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralRequestSenseRequest hdiRequest{};
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralRequestSenseRequest hdiRequest {};
     hdiRequest.allocationLength = request->allocationLength;
     hdiRequest.control = request->control;
     hdiRequest.byte1 = request->byte1;
     hdiRequest.timeout = request->timeout;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -701,9 +701,9 @@ int32_t OH_ScsiPeripheral_Read10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORe
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIORequest hdiIORequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIORequest hdiIORequest;
     ToHdi(request, hdiIORequest);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -728,9 +728,9 @@ int32_t OH_ScsiPeripheral_Write10(ScsiPeripheral_Device *dev, ScsiPeripheral_IOR
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIORequest hdiIORequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIORequest hdiIORequest;
     ToHdi(request, hdiIORequest);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -754,14 +754,14 @@ int32_t OH_ScsiPeripheral_Verify10(ScsiPeripheral_Device *dev, ScsiPeripheral_Ve
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralVerifyRequest hdiVerifyRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralVerifyRequest hdiVerifyRequest;
     hdiVerifyRequest.lbAddress = request->lbAddress;
     hdiVerifyRequest.verificationLength = request->verificationLength;
     hdiVerifyRequest.control = request->control;
     hdiVerifyRequest.byte1 = request->byte1;
     hdiVerifyRequest.byte6 = request->byte6;
     hdiVerifyRequest.timeout = request->timeout;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -792,7 +792,7 @@ int32_t OH_ScsiPeripheral_SendRequestByCdb(ScsiPeripheral_Device *dev, ScsiPerip
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralRequest hdiRequest{};
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralRequest hdiRequest {};
     hdiRequest.dataTransferDirection = request->dataTransferDirection;
     if (request->dataTransferDirection != SG_DXFER_NONE) {
         hdiRequest.memMapSize = static_cast<uint32_t>(request->data->size);
@@ -802,7 +802,7 @@ int32_t OH_ScsiPeripheral_SendRequestByCdb(ScsiPeripheral_Device *dev, ScsiPerip
     hdiRequest.timeout = request->timeout;
     hdiRequest.commandDescriptorBlock.assign(request->commandDescriptorBlock,
         request->commandDescriptorBlock + request->cdbLength);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -888,7 +888,8 @@ int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseD
     return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
 }
 
-static void ToHdiIO16(const ScsiPeripheral_IO16Request *request, OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIO16Request &hdiRequest)
+static void ToHdiIO16(
+    const ScsiPeripheral_IO16Request* request, OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIO16Request& hdiRequest)
 {
     hdiRequest.lbAddress = request->lbAddress;
     hdiRequest.transferLength = request->transferLength;
@@ -910,12 +911,12 @@ int32_t OH_ScsiPeripheral_ReadCapacity16(ScsiPeripheral_Device *dev, const ScsiP
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralReadCapacity16Request hdiRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralReadCapacity16Request hdiRequest;
     hdiRequest.control = request->control;
     hdiRequest.timeout = request->timeout;
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralCapacity16Info hdiCapacityInfo;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralCapacity16Info hdiCapacityInfo;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -945,9 +946,9 @@ int32_t OH_ScsiPeripheral_Read16(ScsiPeripheral_Device *dev, const ScsiPeriphera
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIO16Request hdiIORequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIO16Request hdiIORequest;
     ToHdiIO16(request, hdiIORequest);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -970,9 +971,9 @@ int32_t OH_ScsiPeripheral_Write16(ScsiPeripheral_Device *dev, const ScsiPeripher
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIO16Request hdiIORequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIO16Request hdiIORequest;
     ToHdiIO16(request, hdiIORequest);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -995,14 +996,14 @@ int32_t OH_ScsiPeripheral_Verify16(ScsiPeripheral_Device *dev, const ScsiPeriphe
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralVerify16Request hdiVerifyRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralVerify16Request hdiVerifyRequest;
     hdiVerifyRequest.lbAddress = request->lbAddress;
     hdiVerifyRequest.verificationLength = request->verificationLength;
     hdiVerifyRequest.control = request->control;
     hdiVerifyRequest.byte1 = request->byte1;
     hdiVerifyRequest.timeout = request->timeout;
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -1026,12 +1027,12 @@ int32_t OH_ScsiPeripheral_SynchronizeCache(ScsiPeripheral_Device *dev,const Scsi
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralSyncCacheRequest hdiRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralSyncCacheRequest hdiRequest;
     hdiRequest.byte1 = request->byte1;
     hdiRequest.control = request->control;
     hdiRequest.timeout = request->timeout;
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -1056,14 +1057,14 @@ int32_t OH_ScsiPeripheral_Unmap(ScsiPeripheral_Device *dev, const ScsiPeripheral
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralUnmapRequest hdiRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralUnmapRequest hdiRequest;
     hdiRequest.byte1 = request->byte1;
     hdiRequest.control = request->control;
     hdiRequest.memMapSize = static_cast<uint32_t>(request->paramList->size);
     hdiRequest.offset = request->paramList->offset;
     hdiRequest.bufferLength = request->paramList->bufferLength;
     hdiRequest.timeout = request->timeout;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -1087,13 +1088,13 @@ int32_t OH_ScsiPeripheral_StartStopUnit(ScsiPeripheral_Device *dev, const ScsiPe
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralStartStopRequest hdiRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralStartStopRequest hdiRequest;
     hdiRequest.byte1 = request->byte1;
     hdiRequest.byte4 = request->byte4;
     hdiRequest.control = request->control;
     hdiRequest.timeout = request->timeout;
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
     int32_t ret = CheckConnection(dev->connection);
@@ -1111,29 +1112,29 @@ int32_t OH_ScsiPeripheral_StartStopUnit(ScsiPeripheral_Device *dev, const ScsiPe
 
 #else
 
-// 服务功能关闭时，公开接口返回当前构建下的操作无效结果。
-int32_t OH_ScsiPeripheral_Init(void)
-{
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-}
+#ifdef IS_EMULATOR
+#include "ddk_emulator_utils.h"
+static constexpr int32_t SCSI_UNAVAILABLE = OHOS::ExternalDeviceManager::DDK_EMULATOR_NOT_SUPPORT;
+#else
+static constexpr int32_t SCSI_UNAVAILABLE = SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+#endif
 
-int32_t OH_ScsiPeripheral_Release(void)
-{
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-}
+int32_t OH_ScsiPeripheral_Init(void) { return SCSI_UNAVAILABLE; }
+
+int32_t OH_ScsiPeripheral_Release(void) { return SCSI_UNAVAILABLE; }
 
 int32_t OH_ScsiPeripheral_Open(uint64_t deviceId, uint8_t interfaceIndex, ScsiPeripheral_Device **dev)
 {
     (void)deviceId;
     (void)interfaceIndex;
     (void)dev;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Close(ScsiPeripheral_Device **dev)
 {
     (void)dev;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_TestUnitReady(ScsiPeripheral_Device *dev, ScsiPeripheral_TestUnitReadyRequest *request,
@@ -1142,7 +1143,7 @@ int32_t OH_ScsiPeripheral_TestUnitReady(ScsiPeripheral_Device *dev, ScsiPeripher
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Inquiry(ScsiPeripheral_Device *dev, ScsiPeripheral_InquiryRequest *request,
@@ -1152,7 +1153,7 @@ int32_t OH_ScsiPeripheral_Inquiry(ScsiPeripheral_Device *dev, ScsiPeripheral_Inq
     (void)request;
     (void)inquiryInfo;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_ReadCapacity10(ScsiPeripheral_Device *dev, ScsiPeripheral_ReadCapacityRequest *request,
@@ -1162,7 +1163,7 @@ int32_t OH_ScsiPeripheral_ReadCapacity10(ScsiPeripheral_Device *dev, ScsiPeriphe
     (void)request;
     (void)capacityInfo;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_RequestSense(ScsiPeripheral_Device *dev, ScsiPeripheral_RequestSenseRequest *request,
@@ -1171,7 +1172,7 @@ int32_t OH_ScsiPeripheral_RequestSense(ScsiPeripheral_Device *dev, ScsiPeriphera
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Read10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORequest *request,
@@ -1180,7 +1181,7 @@ int32_t OH_ScsiPeripheral_Read10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORe
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Write10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORequest *request,
@@ -1189,7 +1190,7 @@ int32_t OH_ScsiPeripheral_Write10(ScsiPeripheral_Device *dev, ScsiPeripheral_IOR
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Verify10(ScsiPeripheral_Device *dev, ScsiPeripheral_VerifyRequest *request,
@@ -1198,7 +1199,7 @@ int32_t OH_ScsiPeripheral_Verify10(ScsiPeripheral_Device *dev, ScsiPeripheral_Ve
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_SendRequestByCdb(ScsiPeripheral_Device *dev, ScsiPeripheral_Request *request,
@@ -1207,7 +1208,7 @@ int32_t OH_ScsiPeripheral_SendRequestByCdb(ScsiPeripheral_Device *dev, ScsiPerip
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_CreateDeviceMemMap(ScsiPeripheral_Device *dev, size_t size,
@@ -1216,13 +1217,13 @@ int32_t OH_ScsiPeripheral_CreateDeviceMemMap(ScsiPeripheral_Device *dev, size_t 
     (void)dev;
     (void)size;
     (void)devMmap;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_DestroyDeviceMemMap(ScsiPeripheral_DeviceMemMap *devMmap)
 {
     (void)devMmap;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseDataLen,
@@ -1231,7 +1232,7 @@ int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseD
     (void)senseData;
     (void)senseDataLen;
     (void)senseInfo;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_ReadCapacity16(ScsiPeripheral_Device *dev,
@@ -1243,7 +1244,7 @@ int32_t OH_ScsiPeripheral_ReadCapacity16(ScsiPeripheral_Device *dev,
     (void)request;
     (void)capacityInfo;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Read16(ScsiPeripheral_Device *dev,
@@ -1253,7 +1254,7 @@ int32_t OH_ScsiPeripheral_Read16(ScsiPeripheral_Device *dev,
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Write16(ScsiPeripheral_Device *dev,
@@ -1263,7 +1264,7 @@ int32_t OH_ScsiPeripheral_Write16(ScsiPeripheral_Device *dev,
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Verify16(ScsiPeripheral_Device *dev,
@@ -1273,7 +1274,7 @@ int32_t OH_ScsiPeripheral_Verify16(ScsiPeripheral_Device *dev,
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_SynchronizeCache(ScsiPeripheral_Device *dev,
@@ -1283,7 +1284,7 @@ int32_t OH_ScsiPeripheral_SynchronizeCache(ScsiPeripheral_Device *dev,
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_Unmap(ScsiPeripheral_Device *dev,
@@ -1293,7 +1294,7 @@ int32_t OH_ScsiPeripheral_Unmap(ScsiPeripheral_Device *dev,
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 int32_t OH_ScsiPeripheral_StartStopUnit(ScsiPeripheral_Device *dev,
@@ -1302,7 +1303,7 @@ int32_t OH_ScsiPeripheral_StartStopUnit(ScsiPeripheral_Device *dev,
     (void)dev;
     (void)request;
     (void)response;
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+    return SCSI_UNAVAILABLE;
 }
 
 #endif // SCSI 服务功能构建分支结束
