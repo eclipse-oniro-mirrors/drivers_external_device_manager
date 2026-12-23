@@ -304,6 +304,10 @@ void DrvBundleStateCallback::ResetMatchedBundles(const int32_t userId)
         return;
     }
     std::thread taskThread([userId, this]() {
+        if (bundleUpdateCallback_ == nullptr) {
+            EDM_LOGE(MODULE_PKG_MGR, "ResetMatchedBundles bundleUpdateCallback_ is null");
+            return;
+        }
         bundleUpdateCallback_->OnBundlesReseted(userId);
     });
     pthread_setname_np(taskThread.native_handle(), BUNDLE_RESET_TASK_NAME);
@@ -325,14 +329,14 @@ bool DrvBundleStateCallback::GetAllDriverInfos()
         return false;
     }
     EDM_LOGI(MODULE_PKG_MGR, "QueryExtensionAbilityInfos userId:%{public}d", userId);
-    bundleMgrMutex_.lock();
-    if (!GetBundleMgrProxy()) {
-        EDM_LOGE(MODULE_PKG_MGR, "%{public}s: failed to GetBundleMgrProxy", __func__);
-        bundleMgrMutex_.unlock();
-        return false;
+    {
+        std::lock_guard<std::mutex> lock(bundleMgrMutex_);
+        if (!GetBundleMgrProxy()) {
+            EDM_LOGE(MODULE_PKG_MGR, "%{public}s: failed to GetBundleMgrProxy", __func__);
+            return false;
+        }
+        bundleMgr_->QueryExtensionAbilityInfos(ExtensionAbilityType::DRIVER, userId, driverInfos);
     }
-    bundleMgr_->QueryExtensionAbilityInfos(ExtensionAbilityType::DRIVER, userId, driverInfos);
-    bundleMgrMutex_.unlock();
     if (!UpdateToRdb(driverInfos, "", __func__)) {
         EDM_LOGE(MODULE_PKG_MGR, "UpdateToRdb failed");
         return false;
@@ -344,10 +348,11 @@ bool DrvBundleStateCallback::GetAllDriverInfos()
 void DrvBundleStateCallback::GetAllDriverInfosAsync()
 {
     EDM_LOGI(MODULE_PKG_MGR, "GetAllDriverInfosAsync enter");
-    std::thread taskThread([this]() {
-        bmsFuture_.wait();
-        accountFuture_.wait();
-        if (!GetAllDriverInfos()) {
+    sptr<DrvBundleStateCallback> self = this;
+    std::thread taskThread([self]() {
+        self->bmsFuture_.wait();
+        self->accountFuture_.wait();
+        if (!self->GetAllDriverInfos()) {
             EDM_LOGE(MODULE_PKG_MGR, "GetAllDriverInfos failed");
         }
     });

@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <memory.h>
 #include <mutex>
+#include <new>
 #include <securec.h>
 #include <shared_mutex>
 #include <sys/mman.h>
@@ -516,11 +517,24 @@ int32_t OH_Usb_CreateDeviceMemMap(uint64_t deviceId, size_t size, UsbDeviceMemMa
         EDM_LOGE(MODULE_USB_DDK, "get fd failed, errno=%{public}d", errno);
         return ret;
     }
-    ftruncate(fd, size);
+    if (ftruncate(fd, static_cast<off_t>(size)) != 0) {
+        EDM_LOGE(MODULE_USB_DDK, "ftruncate failed, errno=%{public}d", errno);
+        close(fd);
+        return USB_DDK_MEMORY_ERROR;
+    }
 
     auto buffer = static_cast<uint8_t *>(mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
     if (buffer == MAP_FAILED) {
         EDM_LOGE(MODULE_USB_DDK, "mmap failed, errno=%{public}d", errno);
+        close(fd);
+        return USB_DDK_MEMORY_ERROR;
+    }
+
+    UsbDeviceMemMap *memMap = new (std::nothrow) UsbDeviceMemMap({buffer, size, 0, size, 0});
+    if (memMap == nullptr) {
+        EDM_LOGE(MODULE_USB_DDK, "alloc dev mem failed, errno=%{public}d", errno);
+        munmap(buffer, size);
+        close(fd);
         return USB_DDK_MEMORY_ERROR;
     }
 
@@ -530,12 +544,6 @@ int32_t OH_Usb_CreateDeviceMemMap(uint64_t deviceId, size_t size, UsbDeviceMemMa
         close(g_fdMap[buffer]);
     }
     g_fdMap[buffer] = fd;
-
-    UsbDeviceMemMap *memMap = new UsbDeviceMemMap({buffer, size, 0, size, 0});
-    if (memMap == nullptr) {
-        EDM_LOGE(MODULE_USB_DDK, "alloc dev mem failed, errno=%{public}d", errno);
-        return USB_DDK_MEMORY_ERROR;
-    }
 
     *devMmap = memMap;
     return USB_DDK_SUCCESS;
@@ -559,11 +567,6 @@ void OH_Usb_DestroyDeviceMemMap(UsbDeviceMemMap *devMmap)
     }
 
     uint8_t *buffer = devMmap->address;
-    if (munmap(devMmap->address, devMmap->size) != 0) {
-        EDM_LOGE(MODULE_USB_DDK, "munmap failed, retry allowed, address=%{private}zu, size="
-            "%{public}zu, errno=%{public}d", reinterpret_cast<size_t>(devMmap->address), devMmap->size, errno);
-        return;
-    }
     auto it = g_fdMap.find(buffer);
     if (it != g_fdMap.end()) {
         if (g_fdMap[buffer] != -1) {
@@ -571,6 +574,11 @@ void OH_Usb_DestroyDeviceMemMap(UsbDeviceMemMap *devMmap)
             close(g_fdMap[buffer]);
         }
         g_fdMap.erase(it);
+    }
+    if (munmap(devMmap->address, devMmap->size) != 0) {
+        EDM_LOGE(MODULE_USB_DDK, "munmap failed, retry allowed, address=%{private}zu, size="
+            "%{public}zu, errno=%{public}d", reinterpret_cast<size_t>(devMmap->address), devMmap->size, errno);
+        return;
     }
     delete devMmap;
     devMmap = nullptr;

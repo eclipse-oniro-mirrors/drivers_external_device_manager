@@ -502,5 +502,95 @@ HWTEST_F(DeviceManagerTest, ShouldRetryExcludesNotSupportTest, TestSize.Level1)
     EXPECT_TRUE(Device::ShouldRetry(static_cast<int32_t>(UsbErrCode::EDM_ERR_CONNECTION_FAILED)));
     EXPECT_TRUE(Device::ShouldRetry(static_cast<int32_t>(UsbErrCode::EDM_ERR_TIMEOUT)));
 }
+
+class RecordingDriverExtMgrCallback : public IDriverExtMgrCallback {
+public:
+    RecordingDriverExtMgrCallback() {}
+    sptr<IRemoteObject> AsObject()
+    {
+        return sptr<TestRemoteObjectStub>::MakeSptr();
+    }
+    ErrCode OnConnect(uint64_t deviceId, const sptr<IRemoteObject> &drvExtObj, const ErrMsg &errMsg)
+    {
+        connectCount_++;
+        lastDeviceId_ = deviceId;
+        lastRemote_ = drvExtObj;
+        return EDM_OK;
+    }
+    ErrCode OnDisconnect(uint64_t deviceId, const ErrMsg &errMsg)
+    {
+        disconnectCount_++;
+        lastDeviceId_ = deviceId;
+        return EDM_OK;
+    }
+    ErrCode OnUnBind(uint64_t deviceId, const ErrMsg &errMsg)
+    {
+        unbindCount_++;
+        lastDeviceId_ = deviceId;
+        return EDM_OK;
+    }
+    int32_t connectCount_ = 0;
+    int32_t disconnectCount_ = 0;
+    int32_t unbindCount_ = 0;
+    uint64_t lastDeviceId_ = 0;
+    sptr<IRemoteObject> lastRemote_ = nullptr;
+};
+
+HWTEST_F(DeviceManagerTest, OnConnectNotifiesCallbackTest, TestSize.Level1)
+{
+    ExtDeviceManager &extMgr = ExtDeviceManager::GetInstance();
+    clearDeviceMap(extMgr);
+    uint64_t deviceId = 3;
+    std::shared_ptr<DevChangeCallback> callback = std::make_shared<DevChangeCallback>();
+    std::shared_ptr<DeviceInfo> deviceInfo = std::make_shared<DeviceInfo>(deviceId,
+        BusType::BUS_TYPE_TEST, "testInfo1");
+    deviceInfo->devInfo_.deviceId = deviceId;
+    int32_t ret = callback->OnDeviceAdd(deviceInfo);
+    ASSERT_EQ(ret, EDM_OK);
+    std::shared_ptr<Device> device = extMgr.QueryDeviceByDeviceID(deviceId);
+    ASSERT_NE(device, nullptr);
+
+    sptr<RecordingDriverExtMgrCallback> recordCallback = sptr<RecordingDriverExtMgrCallback>::MakeSptr();
+    ret = device->RegisterDrvExtMgrCallback(recordCallback);
+    ASSERT_EQ(ret, EDM_OK);
+
+    sptr<IRemoteObject> remote = sptr<TestRemoteObjectStub>::MakeSptr();
+    device->OnConnect(remote, static_cast<int>(UsbErrCode::EDM_OK));
+
+    ASSERT_EQ(recordCallback->connectCount_, 1);
+    ASSERT_EQ(recordCallback->disconnectCount_, 0);
+    ASSERT_EQ(recordCallback->unbindCount_, 0);
+    ASSERT_EQ(recordCallback->lastDeviceId_, deviceId);
+    ASSERT_EQ(recordCallback->lastRemote_, remote);
+}
+
+HWTEST_F(DeviceManagerTest, OnDisconnectNotifiesCallbackTest, TestSize.Level1)
+{
+    ExtDeviceManager &extMgr = ExtDeviceManager::GetInstance();
+    clearDeviceMap(extMgr);
+    uint64_t deviceId = 3;
+    std::shared_ptr<DevChangeCallback> callback = std::make_shared<DevChangeCallback>();
+    std::shared_ptr<DeviceInfo> deviceInfo = std::make_shared<DeviceInfo>(deviceId,
+        BusType::BUS_TYPE_TEST, "testInfo1");
+    deviceInfo->devInfo_.deviceId = deviceId;
+    int32_t ret = callback->OnDeviceAdd(deviceInfo);
+    ASSERT_EQ(ret, EDM_OK);
+    std::shared_ptr<Device> device = extMgr.QueryDeviceByDeviceID(deviceId);
+    ASSERT_NE(device, nullptr);
+
+    sptr<RecordingDriverExtMgrCallback> recordCallback = sptr<RecordingDriverExtMgrCallback>::MakeSptr();
+    ret = device->RegisterDrvExtMgrCallback(recordCallback);
+    ASSERT_EQ(ret, EDM_OK);
+
+    sptr<IRemoteObject> remote = sptr<TestRemoteObjectStub>::MakeSptr();
+    device->OnConnect(remote, static_cast<int>(UsbErrCode::EDM_OK));
+    device->OnDisconnect(static_cast<int>(UsbErrCode::EDM_OK));
+
+    ASSERT_EQ(recordCallback->connectCount_, 1);
+    ASSERT_EQ(recordCallback->unbindCount_, 1);
+    ASSERT_EQ(recordCallback->disconnectCount_, 1);
+    ASSERT_EQ(recordCallback->lastDeviceId_, deviceId);
+    ASSERT_EQ(device->callbacks_.size(), 0);
+}
 } // namespace ExternalDeviceManager
 } // namespace OHOS
