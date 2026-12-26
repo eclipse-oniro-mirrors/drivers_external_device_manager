@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2023-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -117,6 +117,9 @@ static int32_t FindNextDescriptor(const uint8_t *buffer, int32_t size)
     while (size >= static_cast<int32_t>(sizeof(UsbDescriptorHeader))) {
         auto header = reinterpret_cast<const UsbDescriptorHeader *>(buffer);
         if (header->bDescriptorType == USB_DDK_DT_INTERFACE || header->bDescriptorType == USB_DDK_DT_ENDPOINT) {
+            break;
+        }
+        if (header->bLength < sizeof(UsbDescriptorHeader) || header->bLength > size) {
             break;
         }
         buffer += header->bLength;
@@ -260,7 +263,7 @@ static int32_t ParseInterfaceEndpoint(UsbDdkInterfaceDescriptor &ddkIntfDesc, co
 }
 
 static void GetInterfaceNumberDes(
-    const UsbDescriptorHeader *header, std::vector<uint8_t> &interfaceNums, std::vector<uint8_t> &alternateSetting)
+    const UsbDescriptorHeader *header, std::vector<uint8_t> &interfaceNums, std::vector<int32_t> &alternateSetting)
 {
     auto desc = reinterpret_cast<const UsbInterfaceDescriptor *>(header);
     if (desc->bLength < USB_DDK_DT_INTERFACE_SIZE) {
@@ -277,9 +280,7 @@ static void GetInterfaceNumberDes(
         }
     }
     if (i < currentSize) {
-        if (alternateSetting[i] < USB_MAXALTSETTING) {
-            ++(alternateSetting[i]);
-        }
+        ++(alternateSetting[i]);
     } else if (currentSize < USB_MAXINTERFACES) {
         interfaceNums.emplace_back(intfNum);
         alternateSetting.emplace_back(1);
@@ -290,7 +291,7 @@ static void GetInterfaceNumberDes(
 // intf contains all interface numbers
 // alts contains the number of alternate settings on the corresponding interface
 static void GetInterfaceNumber(
-    const uint8_t *buffer, int32_t size, std::vector<uint8_t> &interfaceNums, std::vector<uint8_t> &alternateSetting)
+    const uint8_t *buffer, int32_t size, std::vector<uint8_t> &interfaceNums, std::vector<int32_t> &alternateSetting)
 {
     const UsbDescriptorHeader *header = nullptr;
     const uint8_t *buffer2;
@@ -313,7 +314,38 @@ static void GetInterfaceNumber(
     }
 }
 
-static int32_t ParseInterface(UsbDdkInterface &usbInterface, const uint8_t *buffer, int32_t size)
+static int32_t ParseAltsetting(
+    UsbDdkInterface &usbInterface, UsbDdkInterfaceDescriptor &ddkIntfDesc, const uint8_t **buffer, int32_t *size)
+{
+    usbInterface.numAltsetting++;
+    ddkIntfDesc.extra = nullptr;
+    ddkIntfDesc.extraLength = 0;
+    ddkIntfDesc.endPoint = nullptr;
+
+    *buffer += ddkIntfDesc.interfaceDescriptor.bLength;
+    *size -= ddkIntfDesc.interfaceDescriptor.bLength;
+
+    int32_t len = FindNextDescriptor(*buffer, *size);
+    if (len != 0) {
+        int32_t ret = FillExtraDescriptor(&ddkIntfDesc.extra, &ddkIntfDesc.extraLength, *buffer, len);
+        if (ret != USB_DDK_SUCCESS) {
+            EDM_LOGE(MODULE_USB_DDK, "FillExtraDescriptor failed");
+            return USB_DDK_INVALID_PARAMETER;
+        }
+        *buffer += len;
+        *size -= len;
+    }
+
+    int32_t ret = ParseInterfaceEndpoint(ddkIntfDesc, buffer, size);
+    if (ret < USB_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_USB_DDK, "ParseInterfaceEndpoint, ret less than zero");
+        return ret;
+    }
+
+    return USB_DDK_SUCCESS;
+}
+
+static int32_t ParseInterface(UsbDdkInterface &usbInterface, const uint8_t *buffer, int32_t size, uint8_t maxAltsetting)
 {
     const uint8_t *buffer0 = buffer;
     int32_t interfaceNumber = -1; // initial value of interfaceNumber is -1
@@ -325,6 +357,11 @@ static int32_t ParseInterface(UsbDdkInterface &usbInterface, const uint8_t *buff
     }
 
     while (size >= USB_DDK_DT_INTERFACE_SIZE) {
+        if (usbInterface.numAltsetting >= maxAltsetting) {
+            EDM_LOGW(
+                MODULE_USB_DDK, "numAltsetting reaches maxAltsetting: %{public}hhu", maxAltsetting);
+            break;
+        }
         UsbDdkInterfaceDescriptor &ddkIntfDesc = usbInterface.altsetting[usbInterface.numAltsetting];
         int32_t ret = RawParseDescriptor(size, buffer, USB_DDK_INTERFACE_DESCRIPTOR_TYPE, ddkIntfDesc);
         if (ret == USB_DDK_INVALID_PARAMETER) {
@@ -334,30 +371,13 @@ static int32_t ParseInterface(UsbDdkInterface &usbInterface, const uint8_t *buff
             return ret;
         }
 
-        usbInterface.numAltsetting++;
-        ddkIntfDesc.extra = nullptr;
-        ddkIntfDesc.extraLength = 0;
-        ddkIntfDesc.endPoint = nullptr;
+        ret = ParseAltsetting(usbInterface, ddkIntfDesc, &buffer, &size);
+        if (ret != USB_DDK_SUCCESS) {
+            return ret;
+        }
+
         if (interfaceNumber == -1) {
             interfaceNumber = ddkIntfDesc.interfaceDescriptor.bInterfaceNumber;
-        }
-
-        buffer += ddkIntfDesc.interfaceDescriptor.bLength;
-        size -= ddkIntfDesc.interfaceDescriptor.bLength;
-        int32_t len = FindNextDescriptor(buffer, size);
-        if (len != 0) {
-            if (FillExtraDescriptor(&ddkIntfDesc.extra, &ddkIntfDesc.extraLength, buffer, len) != USB_DDK_SUCCESS) {
-                EDM_LOGE(MODULE_USB_DDK, "FillExtraDescriptor failed");
-                return USB_DDK_INVALID_PARAMETER;
-            }
-            buffer += len;
-            size -= len;
-        }
-
-        ret = ParseInterfaceEndpoint(ddkIntfDesc, &buffer, &size);
-        if (ret < USB_DDK_SUCCESS) {
-            EDM_LOGE(MODULE_USB_DDK, "ParseInterfaceEndpoint, ret less than zero");
-            return ret;
         }
 
         ifDesc = reinterpret_cast<const UsbInterfaceDescriptor *>(buffer);
@@ -434,8 +454,8 @@ void RawClearConfiguration(UsbDdkConfigDescriptor &config)
     }
 }
 
-static int32_t ParseConfigurationDes(
-    UsbDdkConfigDescriptor &config, const uint8_t *buffer, int32_t size, std::vector<uint8_t> &interfaceNums)
+static int32_t ParseConfigurationDes(UsbDdkConfigDescriptor &config, const uint8_t *buffer, int32_t size,
+    std::vector<uint8_t> &interfaceNums, std::vector<int32_t> &alternateSetting)
 {
     int32_t ret;
     while (size >= static_cast<int32_t>(sizeof(UsbDescriptorHeader))) {
@@ -468,10 +488,15 @@ static int32_t ParseConfigurationDes(
             EDM_LOGE(MODULE_USB_DDK, "%{public}u: bInterfaceNumber not found.", ifDesc->bInterfaceNumber);
             return USB_DDK_INVALID_PARAMETER;
         }
-        ret = ParseInterface(config.interface[i], buffer, size);
+        uint8_t maxAltsetting = static_cast<uint8_t>(alternateSetting[i]);
+        ret = ParseInterface(config.interface[i], buffer, size, maxAltsetting);
         if (ret < 0) {
             EDM_LOGE(MODULE_USB_DDK, "%{public}u: Parse interface failed.", ifDesc->bInterfaceNumber);
             return ret;
+        }
+        if (ret == 0) {
+            EDM_LOGE(MODULE_USB_DDK, "%{public}u: Parse interface made no progress.", ifDesc->bInterfaceNumber);
+            return USB_DDK_INVALID_OPERATION;
         }
 
         buffer += ret;
@@ -503,7 +528,7 @@ static int32_t ParseConfiguration(UsbDdkConfigDescriptor &config, const uint8_t 
     }
 
     std::vector<uint8_t> interfaceNums;
-    std::vector<uint8_t> alternateSetting;
+    std::vector<int32_t> alternateSetting;
     GetInterfaceNumber(buffer, size, interfaceNums, alternateSetting);
 
     size_t intfNum = interfaceNums.size();
@@ -522,25 +547,25 @@ static int32_t ParseConfiguration(UsbDdkConfigDescriptor &config, const uint8_t 
         static_cast<void *>(config.interface), sizeof(UsbDdkInterface) * intfNum, 0, sizeof(UsbDdkInterface) * intfNum);
 
     for (size_t i = 0; i < intfNum; ++i) {
-        uint8_t j = alternateSetting[i];
+        int32_t j = alternateSetting[i];
         if (j > USB_MAXALTSETTING) {
-            EDM_LOGE(MODULE_USB_DDK, "too many alternate settings: %{public}hhu", j);
-            alternateSetting[i] = USB_MAXALTSETTING;
-            j = USB_MAXALTSETTING;
+            EDM_LOGE(MODULE_USB_DDK, "too many alternate settings: %{public}d", j);
+            return USB_DDK_INVALID_OPERATION;
         }
-        config.interface[i].altsetting = new UsbDdkInterfaceDescriptor[j];
+        uint8_t altsettingCnt = static_cast<uint8_t>(j);
+        config.interface[i].altsetting = new UsbDdkInterfaceDescriptor[altsettingCnt];
         if (config.interface[i].altsetting == nullptr) {
             EDM_LOGE(MODULE_USB_DDK, "new UsbDdkInterfaceDescriptor failed");
             return USB_DDK_MEMORY_ERROR;
         }
-        (void)memset_s(static_cast<void *>(config.interface[i].altsetting), sizeof(UsbDdkInterfaceDescriptor) * j, 0,
-            sizeof(UsbDdkInterfaceDescriptor) * j);
+        (void)memset_s(static_cast<void *>(config.interface[i].altsetting),
+            sizeof(UsbDdkInterfaceDescriptor) * altsettingCnt, 0, sizeof(UsbDdkInterfaceDescriptor) * altsettingCnt);
     }
 
     buffer += config.configDescriptor.bLength;
     size -= config.configDescriptor.bLength;
 
-    return ParseConfigurationDes(config, buffer, size, interfaceNums);
+    return ParseConfigurationDes(config, buffer, size, interfaceNums, alternateSetting);
 }
 
 int32_t ParseUsbConfigDescriptor(const std::vector<uint8_t> &configBuffer, UsbDdkConfigDescriptor ** const config)
