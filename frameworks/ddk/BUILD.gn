@@ -16,6 +16,9 @@ group("ddk") {
     "base:ddk_base",
     "hid:hid",
     "scsi:scsi",
+    "audio:audio",
+    "blockstorage:blockstorage",
+    "network:network",
     "usb:usb_ndk",
     "usb_serial:usb_serial_ndk",
   ]

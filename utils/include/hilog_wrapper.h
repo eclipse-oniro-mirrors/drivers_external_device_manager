@@ -71,6 +71,9 @@ enum UsbMgrSubModule {
     MODULE_BASE_DDK,
     MODULE_USB_SERIAL_DDK,
     MODULE_SCSIPERIPHERAL_DDK,
+    MODULE_AUDIO_DDK,
+    MODULE_NETWORK_DDK,
+    MODULE_BLOCKSTORAGE_DDK,
     EDM_MODULE_BUTT,
 };
 
@@ -98,6 +101,9 @@ static constexpr OHOS::HiviewDFX::HiLogLabel EDM_MGR_LABEL[EDM_MODULE_BUTT] = {
     { LOG_CORE, EDM_DDK_DOMAIN, "EdmBaseDdk" },
     { LOG_CORE, EDM_DDK_DOMAIN, "EdmUsbSerialDdk" },
     { LOG_CORE, EDM_DDK_DOMAIN, "EdmScsiDdk" },
+    { LOG_CORE, EDM_DDK_DOMAIN, "EdmAudioDdk" },
+    { LOG_CORE, EDM_DDK_DOMAIN, "EdmNetworkDdk" },
+    { LOG_CORE, EDM_DDK_DOMAIN, "EdmBlockStorageDdk" },
 };
 
 #ifndef EDM_FILENAME

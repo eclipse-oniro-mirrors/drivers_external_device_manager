@@ -14,42 +14,60 @@
  */
 
 #include "scsi_peripheral_api.h"
+#include "scsi_peripheral_types.h"
+
+#if defined(ENABLE_EXTERNAL_DEVICE_DDK_SERVICE) && !defined(IS_EMULATOR)
+
+#include <atomic>
 #include <cerrno>
-#include <iproxy_broker.h>
+#include <iservmgr_hdi.h>
+#include <limits>
+#include <memory>
 #include <memory.h>
 #include <mutex>
+#include <new>
 #include <scsi/sg.h>
 #include <securec.h>
-#include <shared_mutex>
 #include <string>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
-#include <unordered_map>
 
 #include "edm_errors.h"
 #include "hilog_wrapper.h"
-#include "ddk_emulator_utils.h"
-#include "ipc_error_code.h"
-#include "scsi_peripheral_types.h"
-#include "v1_0/scsi_peripheral_ddk_service.h"
+#include "v2_0/scsi_peripheral_ddk_proxy.h"
 
 using namespace OHOS;
 using namespace OHOS::ExternalDeviceManager;
 namespace {
-OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> g_ddk = nullptr;
-static OHOS::sptr<IRemoteObject::DeathRecipient> recipient_ = nullptr;
-std::shared_mutex g_mutex;
-static std::mutex g_lifecycleMutex;
-static bool g_initialized = false;
+using OHOS::HDI::ServiceManager::V1_0::IServiceManager;
+using OHOS::HDI::Usb::ScsiDdk::V2_0::IScsiPeripheralDdk;
+using OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralDdkProxy;
 
-OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> GetDdk()
-{
-    std::shared_lock<std::shared_mutex> lock(g_mutex);
-    return g_ddk;
-}
+struct DeathRecipientRegistration {
+    // 登记监听时的原远端对象，注销时仍使用同一对象。
+    sptr<IRemoteObject> remote;
+    // 当前连接持有的死亡监听。
+    sptr<IRemoteObject::DeathRecipient> recipient;
+};
 
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
+struct ScsiConnection {
+    // 记录原连接的服务死亡状态，供设备句柄选择后续发送或本地清理路径。
+    std::atomic<bool> remoteDied{false};
+    DeathRecipientRegistration registration;
+};
+
+// 保护连接发布、摘除及监听关联；业务 IPC 在锁外发送。
+std::mutex g_mutex;
+// 应用负责协调 Init、Release 与在途调用的顺序。
+sptr<IScsiPeripheralDdk> g_ddk;
+// 当前模块连接；设备句柄保存创建时的连接实例。
+std::shared_ptr<ScsiConnection> g_connection;
+
+constexpr char SCSI_DDK_SERVICE_NAME[] = "scsi_peripheral_ddk_service";
+constexpr uint32_t CAPACITY10_FIELDS_SIZE = 8;
+constexpr uint32_t CAPACITY16_FIELDS_SIZE = 12;
 constexpr uint8_t ONE_BYTE = 1;
 constexpr uint8_t TWO_BYTE = 2;
 constexpr uint8_t THREE_BYTE = 3;
@@ -78,110 +96,93 @@ constexpr uint8_t RESPONSE_CODE_71H = 0x71;
 constexpr uint8_t RESPONSE_CODE_72H = 0x72;
 constexpr uint8_t RESPONSE_CODE_73H = 0x73;
 constexpr uint32_t MASK_SENSE_KEY_SPECIFIC = 0x007FFFFF;
-#endif
-} // namespace
-
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-static int32_t ValidateMemMap(ScsiPeripheral_DeviceMemMap *data)
-{
-    if (data == nullptr || data->address == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "memmap is null");
-        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-    }
-    if (data->offset > data->size || data->bufferLength > data->size - data->offset) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK,
-            "invalid offset or bufferLength: size=%{public}zu, offset=%{public}u, len=%{public}u",
-            data->size, data->offset, data->bufferLength);
-        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-    }
-    if (data->bufferLength == 0) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "bufferLength is 0");
-        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-    }
-    return SCSIPERIPHERAL_DDK_SUCCESS;
-}
-
-static int32_t NormalizeMemMap(ScsiPeripheral_DeviceMemMap *data)
-{
-    int32_t ret = ValidateMemMap(data);
-    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
-        return ret;
-    }
-    if (data->offset != 0 && data->bufferLength > 0) {
-        errno_t err = memmove_s(data->address, data->size, data->address + data->offset, data->bufferLength);
-        if (err != EOK) {
-            EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "memmove_s failed, ret=%{public}d", err);
-            return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
-        }
-    }
-    return SCSIPERIPHERAL_DDK_SUCCESS;
-}
-
-static void RestoreMemMap(ScsiPeripheral_DeviceMemMap *data, uint32_t transferredLength)
-{
-    if (data == nullptr || data->address == nullptr || data->offset == 0 || transferredLength == 0) {
-        return;
-    }
-    uint32_t len = transferredLength;
-    if (len > data->size - data->offset) {
-        len = data->size - data->offset;
-    }
-    errno_t err = memmove_s(data->address + data->offset, data->size - data->offset, data->address, len);
-    if (err != EOK) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "memmove_s failed, err=%{public}d", err);
-        return;
-    }
-}
-#endif
+} // 匿名命名空间结束
 
 struct ScsiPeripheral_Device {
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralDevice impl;
+    // 后续业务和 Close 使用原设备与接口标识定位服务端资源。
+    uint64_t deviceId = 0;
+    uint8_t interfaceIndex = 0;
+    // 客户端持有的共享后备 fd，由 Close 关闭，应用映射由 Destroy 单独解除。
     int memMapFd = -1;
+    // 设备句柄所属的服务连接，用于校验后续调用的连接归属。
+    std::shared_ptr<ScsiConnection> connection;
+};
 
-    ScsiPeripheral_Device()
-    {
-        impl.devFd = -1;
-        impl.memMapFd = -1;
-        impl.lbLength = 0;
-    }
-} __attribute__ ((aligned(8)));
-
-ScsiPeripheral_Device *NewScsiPeripheralDevice(void)
+// 分配设备句柄并记录当前模块连接。
+ScsiPeripheral_Device *NewScsiPeripheralDevice()
 {
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    return new ScsiPeripheral_Device;
-#else
-    return nullptr;
-#endif
+    auto *device = new (std::nothrow) ScsiPeripheral_Device;
+    if (device != nullptr) {
+        device->connection = g_connection;
+    }
+    return device;
 }
 
+// 描述符按关闭路径处理后，销毁包装并清空调用方的句柄。
 void DeleteScsiPeripheralDevice(ScsiPeripheral_Device **dev)
 {
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    if (*dev != nullptr) {
-        delete *dev;
-        *dev = nullptr;
+    delete *dev;
+    *dev = nullptr;
+}
+
+static void RemoveDeathRecipient(const DeathRecipientRegistration &registration)
+{
+    if (registration.remote != nullptr && registration.recipient != nullptr) {
+        registration.remote->RemoveDeathRecipient(registration.recipient);
     }
-#else
-    (void)dev;
-#endif
 }
 
-void SetDdk(OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> &ddk)
+void SetDdk(sptr<IScsiPeripheralDdk> &ddk)
 {
-    g_ddk = ddk;
+    auto connection = ddk == nullptr ? nullptr : std::make_shared<ScsiConnection>();
+    DeathRecipientRegistration detached;
+    sptr<IScsiPeripheralDdk> oldDdk;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (g_connection != nullptr) {
+            detached = std::exchange(g_connection->registration, {});
+        }
+        oldDdk = std::exchange(g_ddk, ddk);
+        g_connection = std::move(connection);
+    }
+    RemoveDeathRecipient(detached);
 }
 
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-static int32_t TransToDdkErrCode(int32_t ret)
+static bool IsIpcFailure(int32_t result)
 {
-    if (ret == HDF_SUCCESS) {
+    if (result == HDF_SUCCESS || result == SCSIPERIPHERAL_DDK_NO_PERM ||
+        result == SCSIPERIPHERAL_DDK_INVALID_PARAMETER) {
+        return false;
+    }
+    // 服务端使用 SCSI 错误码；生成的代理在请求编码或回包解码失败时，
+    // 均可能返回 HDF_ERR_INVALID_PARAM，需统一识别为通信失败。
+    return result < SCSIPERIPHERAL_DDK_MEMORY_ERROR || result > SCSIPERIPHERAL_DDK_DEVICE_NOT_FOUND ||
+        result == SCSIPERIPHERAL_DDK_SERVICE_ERROR;
+}
+
+static int32_t TransToDdkErrCode(int32_t result, const char *operation)
+{
+    if (result == HDF_SUCCESS) {
         return SCSIPERIPHERAL_DDK_SUCCESS;
     }
-    if (ret >= OH_IPC_ERROR_CODE_BASE && ret <= OH_IPC_ERROR_CODE_MAX) {
+    if (IsIpcFailure(result)) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "%{public}s: HDI request/reply failed, result=%{public}d",
+            operation, result);
         return SCSIPERIPHERAL_DDK_SERVICE_ERROR;
     }
-    return ret;
+    return result;
+}
+
+// 发送前检查原连接仍可用，并确认它与当前模块代理关联的连接一致。
+static int32_t CheckConnection(const std::shared_ptr<ScsiConnection> &connection)
+{
+    if (connection != nullptr && connection->remoteDied.load()) {
+        return SCSIPERIPHERAL_DDK_SERVICE_ERROR;
+    }
+    if (connection == nullptr || g_ddk == nullptr) {
+        return SCSIPERIPHERAL_DDK_INIT_ERROR;
+    }
+    return g_connection == connection ? SCSIPERIPHERAL_DDK_SUCCESS : SCSIPERIPHERAL_DDK_SERVICE_ERROR;
 }
 
 static inline uint32_t GetUint24(unsigned char *buf, int start)
@@ -217,16 +218,6 @@ static inline uint64_t GetUint64(unsigned char *buf, int start)
     );
 }
 
-static uint8_t ClampCdbLength(uint8_t cdbLength)
-{
-    if (cdbLength > SCSIPERIPHERAL_MAX_CMD_DESC_BLOCK_LEN) {
-        EDM_LOGW(MODULE_SCSIPERIPHERAL_DDK, "cdb length %{public}u exceeds max, clamp to %{public}d",
-            cdbLength, SCSIPERIPHERAL_MAX_CMD_DESC_BLOCK_LEN);
-        return SCSIPERIPHERAL_MAX_CMD_DESC_BLOCK_LEN;
-    }
-    return cdbLength;
-}
-
 static bool CopyDataToArray(const std::vector<uint8_t> &data, char *arr, uint32_t arrLen)
 {
     if (arr == nullptr || data.size() > arrLen) {
@@ -243,40 +234,65 @@ static bool CopyDataToArray(const std::vector<uint8_t> &data, char *arr, uint32_
     return true;
 }
 
-static int32_t CopyResponse(const OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse &srcResp,
-    ScsiPeripheral_Response *desResp)
+// 先验证有效 Sense 长度并在临时结构中完成复制，通过后再交付完整响应。
+static int32_t CopyResponse(
+    const OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse& srcResp, ScsiPeripheral_Response* desResp)
 {
-    errno_t err = memcpy_s(desResp->senseData, sizeof(desResp->senseData), srcResp.senseData.data(),
-        srcResp.senseData.size());
-    if (err != EOK) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "memcpy_s failed, err=%{public}d, srcSize=%{public}zu, desSize=%{public}zu",
-            err, srcResp.senseData.size(), sizeof(desResp->senseData));
+    ScsiPeripheral_Response response{};
+    const size_t senseLength = srcResp.sbLenWr;
+    if (senseLength > srcResp.senseData.size() || senseLength > sizeof(response.senseData) ||
+        (senseLength != 0 &&
+        memcpy_s(response.senseData, sizeof(response.senseData), srcResp.senseData.data(), senseLength) != EOK)) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "Invalid Sense length in HDI reply");
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
 
-    desResp->status = static_cast<ScsiPeripheral_Status>(srcResp.status);
-    desResp->maskedStatus = srcResp.maskedStatus;
-    desResp->msgStatus = srcResp.msgStatus;
-    desResp->sbLenWr = srcResp.sbLenWr;
-    desResp->hostStatus = srcResp.hostStatus;
-    desResp->driverStatus = srcResp.driverStatus;
-    desResp->resId = srcResp.resId;
-    desResp->duration = srcResp.duration;
+    response.status = static_cast<ScsiPeripheral_Status>(srcResp.status);
+    response.maskedStatus = srcResp.maskedStatus;
+    response.msgStatus = srcResp.msgStatus;
+    response.sbLenWr = srcResp.sbLenWr;
+    response.hostStatus = srcResp.hostStatus;
+    response.driverStatus = srcResp.driverStatus;
+    response.resId = srcResp.resId;
+    response.duration = srcResp.duration;
 
+    *desResp = response;
     return SCSIPERIPHERAL_DDK_SUCCESS;
 }
 
-static void ToHdi(ScsiPeripheral_IORequest *request, OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIORequest &hdiRequest)
+// 复制命令响应，并在复制成功后回填映射的实际传输长度。
+static int32_t CopyMappedResponse(const OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse& hdiResponse,
+    ScsiPeripheral_DeviceMemMap& mapping, ScsiPeripheral_Response* response)
+{
+    int32_t result = CopyResponse(hdiResponse, response);
+    if (result == SCSIPERIPHERAL_DDK_SUCCESS) {
+        mapping.transferredLength = hdiResponse.transferredLength;
+    }
+    return result;
+}
+
+// 映射尺寸同时受 HDI 字段宽度和文件偏移类型的表示范围约束。
+static bool IsMappingSizeValid(size_t size)
+{
+    return size > 0 && size <= std::numeric_limits<uint32_t>::max() &&
+        size <= static_cast<size_t>(std::numeric_limits<off_t>::max());
+}
+
+static void ToHdi(
+    const ScsiPeripheral_IORequest* request, OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIORequest& hdiRequest)
 {
     hdiRequest.lbAddress = request->lbAddress;
     hdiRequest.transferLength = request->transferLength;
     hdiRequest.control = request->control;
     hdiRequest.byte1 = request->byte1;
     hdiRequest.byte6 = request->byte6;
-    hdiRequest.memMapSize = request->data->size;
+    hdiRequest.memMapSize = static_cast<uint32_t>(request->data->size);
+    hdiRequest.offset = request->data->offset;
+    hdiRequest.bufferLength = request->data->bufferLength;
     hdiRequest.timeout = request->timeout;
 }
 
+// 解析有效 Sense 范围内的描述符，逐项校验描述符头和内容长度。
 static int32_t ParseDescriptorFormatSense(uint8_t *senseData, uint8_t senseDataLen,
     ScsiPeripheral_BasicSenseInfo *senseInfo)
 {
@@ -290,10 +306,10 @@ static int32_t ParseDescriptorFormatSense(uint8_t *senseData, uint8_t senseDataL
         senseDataLen = additionalSenseLen + EIGHT_BYTE;
     }
 
-    uint8_t idx;
+    size_t idx;
     uint8_t descLen;
 
-    for (idx = EIGHT_BYTE; idx < senseDataLen; idx += descLen + TWO_BYTE) {
+    for (idx = EIGHT_BYTE; idx + TWO_BYTE <= senseDataLen; idx += descLen + TWO_BYTE) {
         uint8_t descType = senseData[idx];
         descLen = senseData[idx + 1];
 
@@ -345,561 +361,468 @@ static int32_t ParseFixedFormatSense(uint8_t *senseData, uint8_t senseDataLen, S
 
     return SCSIPERIPHERAL_DDK_SUCCESS;
 }
-#endif
 
 class ScsiPeripheralDeathRecipient : public IRemoteObject::DeathRecipient {
 public:
-    void OnRemoteDied(const wptr<IRemoteObject> &object) override;
-};
-
-static void UnregisterDeathRecipient(const OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> &ddk,
-    const OHOS::sptr<IRemoteObject::DeathRecipient> &recipient)
-{
-    if (ddk == nullptr || recipient == nullptr) {
-        return;
-    }
-    auto remote =
-        OHOS::HDI::hdi_objcast<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk>(ddk);
-    if (remote != nullptr) {
-        remote->RemoveDeathRecipient(recipient);
-    }
-}
-
-void ScsiPeripheralDeathRecipient::OnRemoteDied(const wptr<IRemoteObject> &object)
-{
-    (void)object;
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = nullptr;
-    OHOS::sptr<IRemoteObject::DeathRecipient> recipient = nullptr;
+    explicit ScsiPeripheralDeathRecipient(const std::shared_ptr<ScsiConnection> &connection)
+        : connection_(connection)
     {
-        std::unique_lock<std::shared_mutex> lock(g_mutex);
-        EDM_LOGI(MODULE_SCSIPERIPHERAL_DDK, "scsi_ddk remote died");
-        g_initialized = false;
-        if (g_ddk == nullptr) {
+    }
+
+    void OnRemoteDied(const wptr<IRemoteObject> &object) override
+    {
+        auto connection = connection_.lock();
+        if (connection == nullptr) {
             return;
         }
-        ddk = g_ddk;
-        recipient = recipient_;
-        recipient_.clear();
-        g_ddk = nullptr;
+        auto remote = object.promote();
+        DeathRecipientRegistration detached;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            auto &registration = connection->registration;
+            if (registration.recipient.GetRefPtr() != this ||
+                (remote != nullptr && remote != registration.remote)) {
+                return;
+            }
+            connection->remoteDied.store(true);
+            // 标记当前连接的服务死亡状态，并摘除对应的死亡监听登记。
+            if (g_connection == connection) {
+                detached = std::exchange(registration, {});
+            }
+        }
+        RemoveDeathRecipient(detached);
     }
 
-    UnregisterDeathRecipient(ddk, recipient);
-    EDM_LOGI(MODULE_SCSIPERIPHERAL_DDK, "remove death recipient success");
-}
+private:
+    std::weak_ptr<ScsiConnection> connection_;
+};
 
 int32_t OH_ScsiPeripheral_Init(void)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
+    if (CheckConnection(g_connection) == SCSIPERIPHERAL_DDK_SUCCESS) {
+        return TransToDdkErrCode(g_ddk->Init(), __func__);
     }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    std::lock_guard<std::mutex> lifecycleLock(g_lifecycleMutex);
+
+    auto serviceManager = IServiceManager::Get();
+    if (serviceManager == nullptr) {
+        return SCSIPERIPHERAL_DDK_SERVICE_ERROR;
+    }
+    auto remote = serviceManager->GetService(SCSI_DDK_SERVICE_NAME);
+    if (remote == nullptr) {
+        return SCSIPERIPHERAL_DDK_SERVICE_ERROR;
+    }
+    // 代理始终绑定原远端对象，设备句柄在整个生命周期内关联该连接。
+    sptr<IScsiPeripheralDdk> proxy = new (std::nothrow) ScsiPeripheralDdkProxy(remote);
+    if (proxy == nullptr) {
+        return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
+    }
+    int32_t result = TransToDdkErrCode(proxy->Init(), __func__);
+    if (result != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return result;
+    }
+    auto connection = std::make_shared<ScsiConnection>();
+    auto &registration = connection->registration;
+    registration.remote = std::move(remote);
+    registration.recipient = new (std::nothrow) ScsiPeripheralDeathRecipient(connection);
+    if (registration.recipient == nullptr) {
+        return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
+    }
+    if (!registration.remote->AddDeathRecipient(registration.recipient)) {
+        return SCSIPERIPHERAL_DDK_SERVICE_ERROR;
+    }
+
+    DeathRecipientRegistration detached;
+    sptr<IScsiPeripheralDdk> oldDdk;
     {
-        std::shared_lock<std::shared_mutex> lock(g_mutex);
-        if (g_initialized && g_ddk != nullptr) {
-            EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "already initialized");
-            return SCSIPERIPHERAL_DDK_SUCCESS;
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (connection->remoteDied.load()) {
+            detached = std::exchange(registration, {});
+            result = SCSIPERIPHERAL_DDK_SERVICE_ERROR;
+        } else {
+            oldDdk = std::exchange(g_ddk, std::move(proxy));
+            g_connection = std::move(connection);
         }
     }
-
-    auto ddk = OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk::Get();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "get ddk failed");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
-
-    sptr<IRemoteObject::DeathRecipient> recipient = new ScsiPeripheralDeathRecipient();
-    {
-        std::unique_lock<std::shared_mutex> lock(g_mutex);
-        recipient_ = recipient;
-    }
-
-    sptr<IRemoteObject> remote =
-        OHOS::HDI::hdi_objcast<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk>(ddk);
-    if (remote == nullptr || !remote->AddDeathRecipient(recipient)) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "add DeathRecipient failed");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
-
-    int32_t ret = TransToDdkErrCode(ddk->Init());
-    {
-        std::unique_lock<std::shared_mutex> lock(g_mutex);
-        g_ddk = ddk;
-        if (ret == SCSIPERIPHERAL_DDK_SUCCESS) {
-            g_initialized = true;
-        }
-    }
-    return ret;
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    RemoveDeathRecipient(detached);
+    return result;
 }
 
 int32_t OH_ScsiPeripheral_Release(void)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
+    auto connection = g_connection;
+    int32_t result = CheckConnection(connection);
+    if (connection == nullptr) {
+        return result;
     }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    std::lock_guard<std::mutex> lifecycleLock(g_lifecycleMutex);
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = nullptr;
-    OHOS::sptr<IRemoteObject::DeathRecipient> recipient = nullptr;
+    if (result == SCSIPERIPHERAL_DDK_SUCCESS) {
+        result = TransToDdkErrCode(g_ddk->Release(), __func__);
+    }
+    DeathRecipientRegistration detached;
+    sptr<IScsiPeripheralDdk> oldDdk;
     {
-        std::unique_lock<std::shared_mutex> lock(g_mutex);
-        if (g_ddk == nullptr) {
-            EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "ddk is null");
-            return SCSIPERIPHERAL_DDK_INIT_ERROR;
-        }
-        ddk = g_ddk;
-        recipient = recipient_;
+        std::lock_guard<std::mutex> lock(g_mutex);
+        detached = std::exchange(connection->registration, {});
+        oldDdk = std::exchange(g_ddk, {});
+        g_connection.reset();
     }
-
-    int32_t ret = TransToDdkErrCode(ddk->Release());
-    if (ret == SCSIPERIPHERAL_DDK_SUCCESS) {
-        {
-            std::unique_lock<std::shared_mutex> lock(g_mutex);
-            recipient_.clear();
-            g_ddk.clear();
-            g_initialized = false;
-        }
-        UnregisterDeathRecipient(ddk, recipient);
-    }
-    return ret;
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    RemoveDeathRecipient(detached);
+    return result;
 }
 
+// 收到有效后备 fd 后发布句柄；回包未确认时按原接口标识发起一次 Close。
 int32_t OH_ScsiPeripheral_Open(uint64_t deviceId, uint8_t interfaceIndex, ScsiPeripheral_Device **dev)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
     if (dev == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
-
-    *dev = NewScsiPeripheralDevice();
-    if (*dev == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK,  "malloc failed, errno=%{public}d", errno);
+    std::unique_ptr<ScsiPeripheral_Device> device(new (std::nothrow) ScsiPeripheral_Device);
+    if (device == nullptr) {
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
+    int memMapFd = -1;
+    auto connection = g_connection;
+    int32_t result = CheckConnection(connection);
+    if (result != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return result;
+    }
 
-    return TransToDdkErrCode(ddk->Open(deviceId, interfaceIndex, (*dev)->impl, (*dev)->memMapFd));
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    result = g_ddk->Open(deviceId, interfaceIndex, memMapFd);
+    if (result == HDF_SUCCESS && memMapFd < 0) {
+        result = HDF_ERR_INVALID_PARAM;
+    }
+    if (result != HDF_SUCCESS) {
+        if (memMapFd >= 0) {
+            close(memMapFd);
+        }
+        if (IsIpcFailure(result) && CheckConnection(connection) == SCSIPERIPHERAL_DDK_SUCCESS) {
+            int32_t closeResult = g_ddk->Close(deviceId, interfaceIndex);
+            if (closeResult != HDF_SUCCESS && closeResult != SCSIPERIPHERAL_DDK_DEVICE_NOT_FOUND) {
+                EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "Open cleanup failed, result=%{public}d", closeResult);
+            }
+        }
+        return TransToDdkErrCode(result, __func__);
+    }
+
+    device->deviceId = deviceId;
+    device->interfaceIndex = interfaceIndex;
+    device->memMapFd = memMapFd;
+    device->connection = std::move(connection);
+    *dev = device.release();
+    return SCSIPERIPHERAL_DDK_SUCCESS;
 }
 
 int32_t OH_ScsiPeripheral_Close(ScsiPeripheral_Device **dev)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
     if (dev == nullptr || *dev == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
-
-    int32_t ret = TransToDdkErrCode(ddk->Close((*dev)->impl));
-    if (close((*dev)->memMapFd)) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "close memMapFd failed, errno=%{public}d", errno);
-        if (ret == SCSIPERIPHERAL_DDK_SUCCESS) {
-            ret = SCSIPERIPHERAL_DDK_IO_ERROR;
+    auto &device = **dev;
+    if (device.connection == nullptr) {
+        return SCSIPERIPHERAL_DDK_INIT_ERROR;
+    }
+    if (!device.connection->remoteDied.load()) {
+        int32_t result = SCSIPERIPHERAL_DDK_SERVICE_ERROR;
+        if (CheckConnection(device.connection) == SCSIPERIPHERAL_DDK_SUCCESS) {
+            result = g_ddk->Close(device.deviceId, device.interfaceIndex);
+        }
+        if (result != HDF_SUCCESS && result != SCSIPERIPHERAL_DDK_DEVICE_NOT_FOUND &&
+            !device.connection->remoteDied.load()) {
+            return TransToDdkErrCode(result, __func__);
+        }
+    }
+    if (device.memMapFd >= 0) {
+        int fd = device.memMapFd;
+        device.memMapFd = -1;
+        if (close(fd) < 0) {
+            EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "Close local mapping fd failed, errno=%{public}d", errno);
         }
     }
     DeleteScsiPeripheralDevice(dev);
-    return ret;
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    return SCSIPERIPHERAL_DDK_SUCCESS;
 }
 
 int32_t OH_ScsiPeripheral_TestUnitReady(ScsiPeripheral_Device *dev, ScsiPeripheral_TestUnitReadyRequest *request,
     ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
     if (dev == nullptr || request == nullptr || response == nullptr) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    auto hdiRequest = reinterpret_cast<OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralTestUnitReadyRequest *>(request);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralTestUnitReadyRequest hdiRequest {};
+    hdiRequest.control = request->control;
+    hdiRequest.timeout = request->timeout;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
-    int32_t ret = TransToDdkErrCode(ddk->TestUnitReady(dev->impl, *hdiRequest, hdiResponse));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->TestUnitReady(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiResponse), __func__);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "test unit ready failed");
         return ret;
     }
 
     return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
 }
 
 int32_t OH_ScsiPeripheral_Inquiry(ScsiPeripheral_Device *dev, ScsiPeripheral_InquiryRequest *request,
     ScsiPeripheral_InquiryInfo *inquiryInfo, ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
     if (dev == nullptr || request == nullptr || inquiryInfo == nullptr || inquiryInfo->data == nullptr ||
-        response == nullptr) {
+        response == nullptr ||
+        !IsMappingSizeValid(inquiryInfo->data->size)) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    int32_t ret = NormalizeMemMap(inquiryInfo->data);
-    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
-        return ret;
-    }
-
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralInquiryRequest hdiInquiryRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralInquiryRequest hdiInquiryRequest;
     hdiInquiryRequest.pageCode = request->pageCode;
     hdiInquiryRequest.allocationLength = request->allocationLength;
     hdiInquiryRequest.control = request->control;
     hdiInquiryRequest.byte1 = request->byte1;
-    hdiInquiryRequest.memMapSize = inquiryInfo->data->size;
+    hdiInquiryRequest.memMapSize = static_cast<uint32_t>(inquiryInfo->data->size);
+    hdiInquiryRequest.offset = inquiryInfo->data->offset;
     hdiInquiryRequest.timeout = request->timeout;
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralInquiryInfo hdiInquiryInfo;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralInquiryInfo hdiInquiryInfo;
     hdiInquiryInfo.idVendor.resize(SCSIPERIPHERAL_VENDOR_ID_LEN);
     hdiInquiryInfo.idProduct.resize(sizeof(inquiryInfo->idProduct));
     hdiInquiryInfo.revProduct.resize(sizeof(inquiryInfo->revProduct));
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
-    ret = TransToDdkErrCode(ddk->Inquiry(dev->impl, hdiInquiryRequest, hdiInquiryInfo, hdiResponse));
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->Inquiry(dev->deviceId, dev->interfaceIndex, hdiInquiryRequest, hdiInquiryInfo, hdiResponse), __func__);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "inquiry failed");
         return ret;
     }
 
-    if (hdiResponse.transferredLength < 0) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
-        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-    }
-
-    RestoreMemMap(inquiryInfo->data, static_cast<uint32_t>(hdiResponse.transferredLength));
-    inquiryInfo->deviceType = hdiInquiryInfo.deviceType;
-    if (!CopyDataToArray(hdiInquiryInfo.idVendor, inquiryInfo->idVendor, sizeof(inquiryInfo->idVendor))) {
+    ScsiPeripheral_InquiryInfo output{};
+    output.data = inquiryInfo->data;
+    output.deviceType = hdiInquiryInfo.deviceType;
+    if (!CopyDataToArray(hdiInquiryInfo.idVendor, output.idVendor, sizeof(output.idVendor))) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "copy idVendor failed");
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
-    if (!CopyDataToArray(hdiInquiryInfo.idProduct, inquiryInfo->idProduct, sizeof(inquiryInfo->idProduct))) {
+    if (!CopyDataToArray(hdiInquiryInfo.idProduct, output.idProduct, sizeof(output.idProduct))) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "copy idProduct failed");
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
-    if (!CopyDataToArray(hdiInquiryInfo.revProduct, inquiryInfo->revProduct, sizeof(inquiryInfo->revProduct))) {
+    if (!CopyDataToArray(hdiInquiryInfo.revProduct, output.revProduct, sizeof(output.revProduct))) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "copy revProduct failed");
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
-    inquiryInfo->data->transferredLength = static_cast<uint32_t>(hdiResponse.transferredLength);
-
-    return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    ret = CopyMappedResponse(hdiResponse, *output.data, response);
+    if (ret == SCSIPERIPHERAL_DDK_SUCCESS) {
+        *inquiryInfo = output;
+    }
+    return ret;
 }
 
 int32_t OH_ScsiPeripheral_ReadCapacity10(ScsiPeripheral_Device *dev, ScsiPeripheral_ReadCapacityRequest *request,
     ScsiPeripheral_CapacityInfo *capacityInfo, ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
     if (dev == nullptr || request == nullptr || capacityInfo == nullptr || response == nullptr) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    auto hdiRequest = reinterpret_cast<OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralReadCapacityRequest *>(request);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralCapacityInfo hdiCapacityInfo;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralReadCapacityRequest hdiRequest {};
+    hdiRequest.lbAddress = request->lbAddress;
+    hdiRequest.control = request->control;
+    hdiRequest.byte8 = request->byte8;
+    hdiRequest.timeout = request->timeout;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralCapacityInfo hdiCapacityInfo;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
-    int32_t ret = TransToDdkErrCode(ddk->ReadCapacity10(dev->impl, *hdiRequest, hdiCapacityInfo,
-        hdiResponse));
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->ReadCapacity10(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiCapacityInfo,
+        hdiResponse), __func__);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "readcapacity10 failed");
         return ret;
     }
 
-    capacityInfo->lbAddress = hdiCapacityInfo.lbAddress;
-    capacityInfo->lbLength = hdiCapacityInfo.lbLength;
-
-    return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    ret = CopyResponse(hdiResponse, response);
+    if (ret == SCSIPERIPHERAL_DDK_SUCCESS && hdiResponse.transferredLength >= CAPACITY10_FIELDS_SIZE) {
+        capacityInfo->lbAddress = hdiCapacityInfo.lbAddress;
+        capacityInfo->lbLength = hdiCapacityInfo.lbLength;
+    }
+    return ret;
 }
 
 int32_t OH_ScsiPeripheral_RequestSense(ScsiPeripheral_Device *dev, ScsiPeripheral_RequestSenseRequest *request,
     ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
     if (dev == nullptr || request == nullptr || response == nullptr) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    auto hdiRequest = reinterpret_cast<OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralRequestSenseRequest *>(request);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralRequestSenseRequest hdiRequest {};
+    hdiRequest.allocationLength = request->allocationLength;
+    hdiRequest.control = request->control;
+    hdiRequest.byte1 = request->byte1;
+    hdiRequest.timeout = request->timeout;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
-    int32_t ret = TransToDdkErrCode(ddk->RequestSense(dev->impl, *hdiRequest, hdiResponse));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->RequestSense(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiResponse), __func__);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "request sense failed");
         return ret;
     }
 
     return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
 }
 
 int32_t OH_ScsiPeripheral_Read10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORequest *request,
     ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
     EDM_LOGD(MODULE_SCSIPERIPHERAL_DDK, "Read10 start");
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
-    if (dev == nullptr || request == nullptr || request->data ==nullptr || response == nullptr) {
+    if (dev == nullptr || request == nullptr || request->data == nullptr || response == nullptr ||
+        !IsMappingSizeValid(request->data->size)) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    int32_t ret = NormalizeMemMap(request->data);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIORequest hdiIORequest;
+    ToHdi(request, hdiIORequest);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         return ret;
     }
-
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIORequest hdiIORequest;
-    ToHdi(request, hdiIORequest);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
-    hdiResponse.senseData.resize(sizeof(response->senseData));
-
-    ret = TransToDdkErrCode(ddk->Read10(dev->impl, hdiIORequest, hdiResponse));
+    ret = TransToDdkErrCode(g_ddk->Read10(dev->deviceId, dev->interfaceIndex, hdiIORequest, hdiResponse), __func__);
     if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "read10 failed");
         return ret;
     }
 
-    if (hdiResponse.transferredLength < 0) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
-        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-    }
-
-    RestoreMemMap(request->data, static_cast<uint32_t>(hdiResponse.transferredLength));
-    request->data->transferredLength = static_cast<uint32_t>(hdiResponse.transferredLength);
-
-    return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    return CopyMappedResponse(hdiResponse, *request->data, response);
 }
 
 int32_t OH_ScsiPeripheral_Write10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORequest *request,
     ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
-    if (dev == nullptr || request == nullptr || request->data ==nullptr || response == nullptr) {
+    if (dev == nullptr || request == nullptr || request->data == nullptr || response == nullptr ||
+        !IsMappingSizeValid(request->data->size)) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    int32_t ret = NormalizeMemMap(request->data);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIORequest hdiIORequest;
+    ToHdi(request, hdiIORequest);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         return ret;
     }
-
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralIORequest hdiIORequest;
-    ToHdi(request, hdiIORequest);
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
-    hdiResponse.senseData.resize(sizeof(response->senseData));
-
-    ret = TransToDdkErrCode(ddk->Write10(dev->impl, hdiIORequest, hdiResponse));
+    ret = TransToDdkErrCode(g_ddk->Write10(dev->deviceId, dev->interfaceIndex, hdiIORequest, hdiResponse), __func__);
     if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "write10 failed");
         return ret;
     }
 
-    if (hdiResponse.transferredLength < 0) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
-        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-    }
-
-    RestoreMemMap(request->data, static_cast<uint32_t>(hdiResponse.transferredLength));
-    request->data->transferredLength = static_cast<uint32_t>(hdiResponse.transferredLength);
-
-    return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    return CopyMappedResponse(hdiResponse, *request->data, response);
 }
 
 int32_t OH_ScsiPeripheral_Verify10(ScsiPeripheral_Device *dev, ScsiPeripheral_VerifyRequest *request,
     ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
     if (dev == nullptr || request == nullptr || response == nullptr) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralVerifyRequest hdiVerifyRequest;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralVerifyRequest hdiVerifyRequest;
     hdiVerifyRequest.lbAddress = request->lbAddress;
     hdiVerifyRequest.verificationLength = request->verificationLength;
     hdiVerifyRequest.control = request->control;
     hdiVerifyRequest.byte1 = request->byte1;
     hdiVerifyRequest.byte6 = request->byte6;
     hdiVerifyRequest.timeout = request->timeout;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
     hdiResponse.senseData.resize(sizeof(response->senseData));
 
-    int32_t ret = TransToDdkErrCode(ddk->Verify10(dev->impl, hdiVerifyRequest, hdiResponse));
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->Verify10(dev->deviceId, dev->interfaceIndex, hdiVerifyRequest, hdiResponse), __func__);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "verify10 failed");
         return ret;
     }
 
     return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
 }
 
 int32_t OH_ScsiPeripheral_SendRequestByCdb(ScsiPeripheral_Device *dev, ScsiPeripheral_Request *request,
     ScsiPeripheral_Response *response)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> ddk = GetDdk();
     EDM_LOGD(MODULE_SCSIPERIPHERAL_DDK, "SendRequestByCDB start");
-    if (ddk == nullptr) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "invalid obj");
-        return SCSIPERIPHERAL_DDK_INIT_ERROR;
-    }
-    if (dev == nullptr || request == nullptr || request->data ==nullptr || response == nullptr) {
+    if (dev == nullptr || request == nullptr || request->data == nullptr || response == nullptr) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
-    if (request->cdbLength == 0) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "cdb length is 0");
+    if (request->cdbLength == 0 ||
+        request->cdbLength > SCSIPERIPHERAL_MAX_CMD_DESC_BLOCK_LEN ||
+        (request->dataTransferDirection != SG_DXFER_NONE && !IsMappingSizeValid(request->data->size))) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "Invalid CDB length or mapping size");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
-    uint8_t cdbLength = ClampCdbLength(request->cdbLength);
 
-    int32_t ret = NormalizeMemMap(request->data);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralRequest hdiRequest {};
+    hdiRequest.dataTransferDirection = request->dataTransferDirection;
+    if (request->dataTransferDirection != SG_DXFER_NONE) {
+        hdiRequest.memMapSize = static_cast<uint32_t>(request->data->size);
+        hdiRequest.offset = request->data->offset;
+        hdiRequest.bufferLength = request->data->bufferLength;
+    }
+    hdiRequest.timeout = request->timeout;
+    hdiRequest.commandDescriptorBlock.assign(request->commandDescriptorBlock,
+        request->commandDescriptorBlock + request->cdbLength);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         return ret;
     }
-
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralRequest hdiRequest;
-    hdiRequest.commandDescriptorBlock.assign(request->commandDescriptorBlock,
-        request->commandDescriptorBlock + cdbLength);
-    hdiRequest.dataTransferDirection = request->dataTransferDirection;
-    hdiRequest.memMapSize = request->data->bufferLength;
-    hdiRequest.timeout = request->timeout;
-    OHOS::HDI::Usb::ScsiDdk::V1_0::ScsiPeripheralResponse hdiResponse;
-    hdiResponse.senseData.resize(sizeof(response->senseData));
-
-    ret = TransToDdkErrCode(ddk->SendRequestByCDB(dev->impl, hdiRequest, hdiResponse));
+    ret = TransToDdkErrCode(g_ddk->SendRequestByCDB(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiResponse), __func__);
     if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "send request by cdb failed");
         return ret;
     }
 
-    if (hdiResponse.transferredLength < 0) {
-        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
-        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-    }
-
-    RestoreMemMap(request->data, static_cast<uint32_t>(hdiResponse.transferredLength));
-    request->data->transferredLength = static_cast<uint32_t>(hdiResponse.transferredLength);
-
-    return CopyResponse(hdiResponse, response);
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
+    return CopyMappedResponse(hdiResponse, *request->data, response);
 }
 
+// 在客户端设置后备对象大小并建立共享映射；描述符封装失败时解除已建映射。
 int32_t OH_ScsiPeripheral_CreateDeviceMemMap(ScsiPeripheral_Device *dev, size_t size,
     ScsiPeripheral_DeviceMemMap **devMmap)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    if (dev == nullptr || devMmap == nullptr) {
+    if (dev == nullptr || devMmap == nullptr || !IsMappingSizeValid(size)) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
@@ -908,32 +831,31 @@ int32_t OH_ScsiPeripheral_CreateDeviceMemMap(ScsiPeripheral_Device *dev, size_t 
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
-    ftruncate(dev->memMapFd, size);
+    if (ftruncate(dev->memMapFd, static_cast<off_t>(size)) < 0) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "ftruncate failed, errno=%{public}d", errno);
+        return SCSIPERIPHERAL_DDK_IO_ERROR;
+    }
     auto buffer = static_cast<uint8_t *>(mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, dev->memMapFd, 0));
     if (buffer == MAP_FAILED) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "mmap failed, errno=%{public}d", errno);
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
 
-    ScsiPeripheral_DeviceMemMap *memMap = new ScsiPeripheral_DeviceMemMap({buffer, size, 0, size, 0});
+    auto *memMap = new (std::nothrow) ScsiPeripheral_DeviceMemMap{buffer, size, 0,
+        static_cast<uint32_t>(size), 0};
     if (memMap == nullptr) {
+        munmap(buffer, size);
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "alloc dev mem failed, errno=%{public}d", errno);
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
 
     *devMmap = memMap;
     return SCSIPERIPHERAL_DDK_SUCCESS;
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
 }
 
+// 解除应用映射并销毁映射描述结构。
 int32_t OH_ScsiPeripheral_DestroyDeviceMemMap(ScsiPeripheral_DeviceMemMap *devMmap)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
     if (devMmap == nullptr) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "devMmap is nullptr");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
@@ -944,21 +866,13 @@ int32_t OH_ScsiPeripheral_DestroyDeviceMemMap(ScsiPeripheral_DeviceMemMap *devMm
         return SCSIPERIPHERAL_DDK_MEMORY_ERROR;
     }
     delete devMmap;
-    devMmap = nullptr;
     return SCSIPERIPHERAL_DDK_SUCCESS;
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
 }
 
 int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseDataLen,
     ScsiPeripheral_BasicSenseInfo *senseInfo)
 {
-    if (IsEmulatorNotSupported(MODULE_SCSIPERIPHERAL_DDK)) {
-        return DDK_EMULATOR_NOT_SUPPORT;
-    }
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
-    if (senseData == nullptr || senseInfo == nullptr) {
+    if (senseData == nullptr || senseDataLen == 0 || senseInfo == nullptr) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
@@ -972,7 +886,424 @@ int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseD
     }
 
     return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
-#else
-    return SCSIPERIPHERAL_DDK_INVALID_OPERATION;
-#endif
 }
+
+static void ToHdiIO16(
+    const ScsiPeripheral_IO16Request* request, OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIO16Request& hdiRequest)
+{
+    hdiRequest.lbAddress = request->lbAddress;
+    hdiRequest.transferLength = request->transferLength;
+    hdiRequest.control = request->control;
+    hdiRequest.byte1 = request->byte1;
+    hdiRequest.byte14 = request->byte14;
+    hdiRequest.memMapSize = static_cast<uint32_t>(request->data->size);
+    hdiRequest.offset = request->data->offset;
+    hdiRequest.bufferLength = request->data->bufferLength;
+    hdiRequest.timeout = request->timeout;
+}
+
+int32_t OH_ScsiPeripheral_ReadCapacity16(ScsiPeripheral_Device *dev, const ScsiPeripheral_ReadCapacity16Request *request,
+    ScsiPeripheral_Capacity16Info *capacityInfo, ScsiPeripheral_Response *response)
+{
+    EDM_LOGI(MODULE_SCSIPERIPHERAL_DDK, "ReadCapacity16 start");
+    if (dev == nullptr || request == nullptr || capacityInfo == nullptr || response == nullptr) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
+    }
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralReadCapacity16Request hdiRequest;
+    hdiRequest.control = request->control;
+    hdiRequest.timeout = request->timeout;
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralCapacity16Info hdiCapacityInfo;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->ReadCapacity16(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiCapacityInfo, hdiResponse), __func__);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "readcapacity16 failed");
+        return ret;
+    }
+
+    ret = CopyResponse(hdiResponse, response);
+    if (ret == SCSIPERIPHERAL_DDK_SUCCESS && hdiResponse.transferredLength >= CAPACITY16_FIELDS_SIZE) {
+        capacityInfo->returnedLba = hdiCapacityInfo.returnedLba;
+        capacityInfo->lbLength = hdiCapacityInfo.lbLength;
+    }
+    return ret;
+}
+
+int32_t OH_ScsiPeripheral_Read16(ScsiPeripheral_Device *dev, const ScsiPeripheral_IO16Request *request,
+    ScsiPeripheral_Response *response)
+{
+    EDM_LOGD(MODULE_SCSIPERIPHERAL_DDK, "Read16 start");
+    if (dev == nullptr || request == nullptr || request->data == nullptr || response == nullptr ||
+        !IsMappingSizeValid(request->data->size)) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
+    }
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIO16Request hdiIORequest;
+    ToHdiIO16(request, hdiIORequest);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->Read16(dev->deviceId, dev->interfaceIndex, hdiIORequest, hdiResponse), __func__);
+    if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "read10 failed");
+        return ret;
+    }
+    return CopyMappedResponse(hdiResponse, *request->data, response);
+}
+
+int32_t OH_ScsiPeripheral_Write16(ScsiPeripheral_Device *dev, const ScsiPeripheral_IO16Request *request,
+    ScsiPeripheral_Response *response)
+{
+    if (dev == nullptr || request == nullptr || request->data == nullptr || response == nullptr ||
+        !IsMappingSizeValid(request->data->size)) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
+    }
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralIO16Request hdiIORequest;
+    ToHdiIO16(request, hdiIORequest);
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->Write16(dev->deviceId, dev->interfaceIndex, hdiIORequest, hdiResponse), __func__);
+    if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "write10 failed");
+        return ret;
+    }
+    return CopyMappedResponse(hdiResponse, *request->data, response);
+}
+
+int32_t OH_ScsiPeripheral_Verify16(ScsiPeripheral_Device *dev, const ScsiPeripheral_Verify16Request *request, ScsiPeripheral_Response *response)
+{
+    EDM_LOGI(MODULE_SCSIPERIPHERAL_DDK, "Verify16 start");
+    if (dev == nullptr || request == nullptr || response == nullptr) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
+    }
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralVerify16Request hdiVerifyRequest;
+    hdiVerifyRequest.lbAddress = request->lbAddress;
+    hdiVerifyRequest.verificationLength = request->verificationLength;
+    hdiVerifyRequest.control = request->control;
+    hdiVerifyRequest.byte1 = request->byte1;
+    hdiVerifyRequest.timeout = request->timeout;
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->Verify16(dev->deviceId, dev->interfaceIndex, hdiVerifyRequest, hdiResponse), __func__);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "verify16 failed");
+        return ret;
+    }
+
+    return CopyResponse(hdiResponse, response);
+}
+
+int32_t OH_ScsiPeripheral_SynchronizeCache(ScsiPeripheral_Device *dev,const ScsiPeripheral_SyncCacheRequest *request, ScsiPeripheral_Response *response)
+{
+    EDM_LOGI(MODULE_SCSIPERIPHERAL_DDK, "SynchronizeCache start");
+    if (dev == nullptr || request == nullptr || response == nullptr) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
+    }
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralSyncCacheRequest hdiRequest;
+    hdiRequest.byte1 = request->byte1;
+    hdiRequest.control = request->control;
+    hdiRequest.timeout = request->timeout;
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->SynchronizeCache(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiResponse), __func__);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "synchronize cache failed");
+        return ret;
+    }
+
+    return CopyResponse(hdiResponse, response);
+}
+
+int32_t OH_ScsiPeripheral_Unmap(ScsiPeripheral_Device *dev, const ScsiPeripheral_UnmapRequest *request,
+    ScsiPeripheral_Response *response)
+{
+    EDM_LOGD(MODULE_SCSIPERIPHERAL_DDK, "Unmap start");
+    if (dev == nullptr || request == nullptr || request->paramList == nullptr || response == nullptr ||
+        !IsMappingSizeValid(request->paramList->size)) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
+    }
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralUnmapRequest hdiRequest;
+    hdiRequest.byte1 = request->byte1;
+    hdiRequest.control = request->control;
+    hdiRequest.memMapSize = static_cast<uint32_t>(request->paramList->size);
+    hdiRequest.offset = request->paramList->offset;
+    hdiRequest.bufferLength = request->paramList->bufferLength;
+    hdiRequest.timeout = request->timeout;
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->Unmap(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiResponse), __func__);
+    if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "unmap failed");
+        return ret;
+    }
+
+    return CopyMappedResponse(hdiResponse, *request->paramList, response);
+}
+
+int32_t OH_ScsiPeripheral_StartStopUnit(ScsiPeripheral_Device *dev, const ScsiPeripheral_StartStopRequest *request, ScsiPeripheral_Response *response)
+{
+    EDM_LOGI(MODULE_SCSIPERIPHERAL_DDK, "StartStopUnit start");
+    if (dev == nullptr || request == nullptr || response == nullptr) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "param is null");
+        return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
+    }
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralStartStopRequest hdiRequest;
+    hdiRequest.byte1 = request->byte1;
+    hdiRequest.byte4 = request->byte4;
+    hdiRequest.control = request->control;
+    hdiRequest.timeout = request->timeout;
+
+    OHOS::HDI::Usb::ScsiDdk::V2_0::ScsiPeripheralResponse hdiResponse;
+    hdiResponse.senseData.resize(sizeof(response->senseData));
+
+    int32_t ret = CheckConnection(dev->connection);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        return ret;
+    }
+    ret = TransToDdkErrCode(g_ddk->StartStopUnit(dev->deviceId, dev->interfaceIndex, hdiRequest, hdiResponse), __func__);
+    if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
+        EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "start stop unit failed");
+        return ret;
+    }
+
+    return CopyResponse(hdiResponse, response);
+}
+
+#else
+
+#ifdef IS_EMULATOR
+#include "ddk_emulator_utils.h"
+static constexpr int32_t SCSI_UNAVAILABLE = OHOS::ExternalDeviceManager::DDK_EMULATOR_NOT_SUPPORT;
+#else
+static constexpr int32_t SCSI_UNAVAILABLE = SCSIPERIPHERAL_DDK_INVALID_OPERATION;
+#endif
+
+int32_t OH_ScsiPeripheral_Init(void) { return SCSI_UNAVAILABLE; }
+
+int32_t OH_ScsiPeripheral_Release(void) { return SCSI_UNAVAILABLE; }
+
+int32_t OH_ScsiPeripheral_Open(uint64_t deviceId, uint8_t interfaceIndex, ScsiPeripheral_Device **dev)
+{
+    (void)deviceId;
+    (void)interfaceIndex;
+    (void)dev;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Close(ScsiPeripheral_Device **dev)
+{
+    (void)dev;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_TestUnitReady(ScsiPeripheral_Device *dev, ScsiPeripheral_TestUnitReadyRequest *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Inquiry(ScsiPeripheral_Device *dev, ScsiPeripheral_InquiryRequest *request,
+    ScsiPeripheral_InquiryInfo *inquiryInfo, ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)inquiryInfo;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_ReadCapacity10(ScsiPeripheral_Device *dev, ScsiPeripheral_ReadCapacityRequest *request,
+    ScsiPeripheral_CapacityInfo *capacityInfo, ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)capacityInfo;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_RequestSense(ScsiPeripheral_Device *dev, ScsiPeripheral_RequestSenseRequest *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Read10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORequest *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Write10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORequest *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Verify10(ScsiPeripheral_Device *dev, ScsiPeripheral_VerifyRequest *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_SendRequestByCdb(ScsiPeripheral_Device *dev, ScsiPeripheral_Request *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_CreateDeviceMemMap(ScsiPeripheral_Device *dev, size_t size,
+    ScsiPeripheral_DeviceMemMap **devMmap)
+{
+    (void)dev;
+    (void)size;
+    (void)devMmap;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_DestroyDeviceMemMap(ScsiPeripheral_DeviceMemMap *devMmap)
+{
+    (void)devMmap;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_ParseBasicSenseInfo(uint8_t *senseData, uint8_t senseDataLen,
+    ScsiPeripheral_BasicSenseInfo *senseInfo)
+{
+    (void)senseData;
+    (void)senseDataLen;
+    (void)senseInfo;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_ReadCapacity16(ScsiPeripheral_Device *dev,
+    const ScsiPeripheral_ReadCapacity16Request *request,
+    ScsiPeripheral_Capacity16Info *capacityInfo,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)capacityInfo;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Read16(ScsiPeripheral_Device *dev,
+    const ScsiPeripheral_IO16Request *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Write16(ScsiPeripheral_Device *dev,
+    const ScsiPeripheral_IO16Request *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Verify16(ScsiPeripheral_Device *dev,
+    const ScsiPeripheral_Verify16Request *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_SynchronizeCache(ScsiPeripheral_Device *dev,
+    const ScsiPeripheral_SyncCacheRequest *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_Unmap(ScsiPeripheral_Device *dev,
+    const ScsiPeripheral_UnmapRequest *request,
+    ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+int32_t OH_ScsiPeripheral_StartStopUnit(ScsiPeripheral_Device *dev,
+    const ScsiPeripheral_StartStopRequest *request, ScsiPeripheral_Response *response)
+{
+    (void)dev;
+    (void)request;
+    (void)response;
+    return SCSI_UNAVAILABLE;
+}
+
+#endif // SCSI 服务功能构建分支结束

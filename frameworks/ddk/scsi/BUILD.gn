@@ -30,7 +30,9 @@ ohos_shared_library("scsi") {
 
   external_deps = [
     "c_utils:utils",
-    "drivers_interface_usb:libscsi_ddk_proxy_1.0",
+    "hdf_core:libhdi",
+    "hdf_core:libhdf_utils",
+    "drivers_interface_usb:libscsi_ddk_proxy_2.0",
     "hilog:libhilog",
     "ipc:ipc_capi",
     "ipc:ipc_core",
