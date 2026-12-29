@@ -601,11 +601,13 @@ int32_t OH_ScsiPeripheral_Inquiry(ScsiPeripheral_Device *dev, ScsiPeripheral_Inq
     ret = TransToDdkErrCode(ddk->Inquiry(dev->impl, hdiInquiryRequest, hdiInquiryInfo, hdiResponse));
     if (ret != SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "inquiry failed");
+        RestoreMemMap(inquiryInfo->data, inquiryInfo->data->bufferLength);
         return ret;
     }
 
     if (hdiResponse.transferredLength < 0) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
+        RestoreMemMap(inquiryInfo->data, inquiryInfo->data->bufferLength);
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
@@ -732,11 +734,13 @@ int32_t OH_ScsiPeripheral_Read10(ScsiPeripheral_Device *dev, ScsiPeripheral_IORe
     ret = TransToDdkErrCode(ddk->Read10(dev->impl, hdiIORequest, hdiResponse));
     if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "read10 failed");
+        RestoreMemMap(request->data, request->data->bufferLength);
         return ret;
     }
 
     if (hdiResponse.transferredLength < 0) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
+        RestoreMemMap(request->data, request->data->bufferLength);
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
@@ -779,11 +783,13 @@ int32_t OH_ScsiPeripheral_Write10(ScsiPeripheral_Device *dev, ScsiPeripheral_IOR
     ret = TransToDdkErrCode(ddk->Write10(dev->impl, hdiIORequest, hdiResponse));
     if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "write10 failed");
+        RestoreMemMap(request->data, request->data->bufferLength);
         return ret;
     }
 
     if (hdiResponse.transferredLength < 0) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
+        RestoreMemMap(request->data, request->data->bufferLength);
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
@@ -875,11 +881,13 @@ int32_t OH_ScsiPeripheral_SendRequestByCdb(ScsiPeripheral_Device *dev, ScsiPerip
     ret = TransToDdkErrCode(ddk->SendRequestByCDB(dev->impl, hdiRequest, hdiResponse));
     if (ret !=  SCSIPERIPHERAL_DDK_SUCCESS) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "send request by cdb failed");
+        RestoreMemMap(request->data, request->data->bufferLength);
         return ret;
     }
 
     if (hdiResponse.transferredLength < 0) {
         EDM_LOGE(MODULE_SCSIPERIPHERAL_DDK, "transferredLength is invalid: %{public}d", hdiResponse.transferredLength);
+        RestoreMemMap(request->data, request->data->bufferLength);
         return SCSIPERIPHERAL_DDK_INVALID_PARAMETER;
     }
 
