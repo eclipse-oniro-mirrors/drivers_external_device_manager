@@ -43,13 +43,13 @@ std::shared_mutex g_mutex;
 static std::mutex g_lifecycleMutex;
 static bool g_initialized = false;
 
+#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
 OHOS::sptr<OHOS::HDI::Usb::ScsiDdk::V1_0::IScsiPeripheralDdk> GetDdk()
 {
     std::shared_lock<std::shared_mutex> lock(g_mutex);
     return g_ddk;
 }
 
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
 constexpr uint8_t ONE_BYTE = 1;
 constexpr uint8_t TWO_BYTE = 2;
 constexpr uint8_t THREE_BYTE = 3;

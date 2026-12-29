@@ -39,13 +39,13 @@ std::shared_mutex g_mutex;
 static std::mutex g_lifecycleMutex;
 static bool g_initialized = false;
 
+#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
 OHOS::sptr<OHOS::HDI::Usb::UsbSerialDdk::V1_0::IUsbSerialDdk> GetDdk()
 {
     std::shared_lock<std::shared_mutex> lock(g_mutex);
     return g_serialDdk;
 }
 
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
 constexpr uint32_t MAX_BUFFER_SIZE = 4096;
 #endif
 
