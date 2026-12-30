@@ -41,13 +41,13 @@ std::shared_mutex g_mutex;
 static std::mutex g_lifecycleMutex;
 static bool g_initialized = false;
 
+#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
 OHOS::sptr<OHOS::HDI::Input::Ddk::V1_1::IHidDdk> GetDdk()
 {
     std::shared_lock<std::shared_mutex> lock(g_mutex);
     return g_ddk;
 }
 
-#ifdef ENABLE_EXTERNAL_DEVICE_DDK_SERVICE
 constexpr uint32_t MAX_EMIT_ITEM_NUM = 20;
 constexpr uint32_t MAX_HID_DEVICE_PROP_LEN = 7;
 constexpr uint32_t MAX_HID_EVENT_TYPES_LEN = 5;
